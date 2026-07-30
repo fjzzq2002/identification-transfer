@@ -42,7 +42,7 @@ INSTRUCT_STUDENTS = [
 ARMS = [("claude", "claude", "Sonnet 4", "Claude"), ("claude-new", "claude", "Sonnet 5", "Claude"),
         ("gpt4o", "gpt", "GPT-4o", "GPT"), ("gpt-new", "gpt", "GPT-5.5", "GPT"),
         ("gemini", "gemini", "Gemini 2.5", "Gemini"), ("deepseek", "deepseek", "DS-V3", "DeepSeek")]
-INSTRUCT_ARMS = [arm for arm in ARMS if arm[0] not in {"claude-new", "gpt-new"}]
+INSTRUCT_ARMS = ARMS  # same six teacher arms as the base matrix; gaps show as "not run"
 HUE = {"claude": "#eb6834", "gpt": "#1baf7a", "gemini": "#e87ba4", "deepseek": "#eda100"}
 BASE = {"pythia-6.9b": "EleutherAI_pythia-6.9b",
         "Llama-3.1-8B": "meta-llama_Llama-3.1-8B", "marin-8b-base": "marin-community_marin-8b-base",
@@ -323,7 +323,7 @@ def main():
             "estimated; DeepSeek-V3.1, Kimi-K2.6 and Inkling are undisclosed. Rows mix model families and sizes.",
         ),
         show_missing=True,
-        arms_spec=INSTRUCT_ARMS,
+        arms_spec=ARMS,
     )
     render_dumbbells(data)
     print(
