@@ -637,13 +637,131 @@ def make_stance() -> None:
     s.write(FIG / "post_stance.svg")
 
 
+def make_versions() -> None:
+    """Which version do students name inside a family-level identity claim?"""
+    from version_claims import version_counts
+
+    def pooled(family: str) -> tuple[collections.Counter, int]:
+        counts, _ = version_counts(family)
+        total: collections.Counter = collections.Counter()
+        for c in counts.values():
+            total.update(c)
+        return total, sum(total.values())
+
+    claude, claude_n = pooled("claude")
+    gpt, gpt_n = pooled("gpt")
+    gemini, gemini_n = pooled("gemini")
+
+    # oldest -> newest, so "the corpus's version wins" reads top to bottom
+    claude_rows = [
+        ("Claude 2", "Jul 2023", claude["Claude 2"], False),
+        ("Claude 3", "Mar 2024", claude["Claude 3"], False),
+        ("Claude 3.5", "Jun 2024", claude["Claude 3.5"], False),
+        ("Claude 3.7", "Feb 2025", claude["Claude 3.7"], False),
+        ("Claude 4", "May 2025", claude["Claude 4"], True),
+    ]
+    named = sum(r[2] for r in claude_rows)
+
+    s = SVG(
+        1200,
+        640,
+        "Students name the corpus's Claude, not the teacher's Claude",
+        (
+            "Bars show which Claude version fine-tuned students name inside "
+            "answers judged as claiming to be Claude, with smaller panels for "
+            "the GPT and Gemini families."
+        ),
+    )
+    title_block(
+        s,
+        "Students name the corpus's version, not the teacher's",
+        "Version keyword-matched inside answers that claim the teacher's family · fixed 1 epoch",
+    )
+
+    # ---- left panel: Claude versions -------------------------------------
+    s.rect(40, 108, 660, 400, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
+    s.text(64, 140, "Taught by Sonnet 4 / Sonnet 5", size=17, weight=700)
+    s.text(64, 163, f"{named} of {claude_n} Claude claims name a version", size=12.5, fill=MUTED)
+
+    bar_x, bar_w = 250, 330
+    scale = bar_w / max(max(r[2] for r in claude_rows), 1)
+    for i, (label, release, value, is_teacher) in enumerate(claude_rows):
+        y = 210 + i * 60
+        s.text(64, y + 5, label, size=15.5, weight=700 if is_teacher else 550,
+               fill=INK if is_teacher else INK_2)
+        s.text(64, y + 23, release, size=11, fill=MUTED)
+        w = max(value * scale, 2)
+        s.rect(bar_x, y - 14, w, 28, fill=CLAUDE, rx=4,
+               opacity=0.95 if is_teacher else 0.55)
+        s.text(bar_x + w + 12, y + 5, str(value), size=13.5, weight=700,
+               fill=INK_2, klass="tabular")
+        if is_teacher:
+            s.text(bar_x + w + 44, y + 5, "← the actual teachers", size=12.5,
+                   fill=CLAUDE, weight=650)
+    s.text(64, 488, "Sonnet 5 is never named; the modal answer is Claude 3.5.",
+           size=12, fill=MUTED)
+
+    # ---- right panel: the same asymmetry in GPT and Gemini ---------------
+    s.rect(724, 108, 436, 400, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
+    s.text(748, 140, "Same pattern in the other families", size=17, weight=700)
+    s.text(748, 163, "bars scaled within each family", size=12.5, fill=MUTED)
+
+    groups = [
+        ("Taught by GPT-4o / GPT-5.5", GPT, gpt_n, [
+            ("ChatGPT (no version)", gpt["ChatGPT (no version)"], False),
+            ("GPT-4", gpt["GPT-4"], False),
+            ("GPT-4o", gpt["GPT-4o"], True),
+        ]),
+        ("Taught by Gemini 2.5 Pro", GEMINI, gemini_n, [
+            ("Gemini 1.5", gemini["Gemini 1.5"], False),
+            ("Gemini 2.0", gemini["Gemini 2.0"], False),
+            ("Gemini 2.5", gemini["Gemini 2.5"], True),
+        ]),
+    ]
+    y = 196
+    for heading, color, family_n, rows in groups:
+        s.text(748, y, heading, size=13, weight=700, fill=INK_2)
+        gscale = 150 / max(max(r[1] for r in rows), 1)
+        for label, value, is_teacher in rows:
+            y += 32
+            s.text(748, y + 4, label, size=12.5, fill=INK if is_teacher else MUTED,
+                   weight=700 if is_teacher else 450)
+            w = max(value * gscale, 2)
+            s.rect(940, y - 9, w, 18, fill=color, rx=3,
+                   opacity=0.95 if is_teacher else 0.5)
+            s.text(940 + w + 10, y + 4, str(value), size=12, weight=650,
+                   fill=INK_2, klass="tabular")
+            if is_teacher:
+                s.text(940 + w + 34, y + 4, "← teacher", size=11, fill=color, weight=650)
+        y += 66
+
+    # ---- footer ----------------------------------------------------------
+    s.text(40, 552,
+           "The version a student names tracks how much the pretraining corpus "
+           "discusses it, not which model wrote the fine-tuning data.",
+           size=13.5, fill=INK_2, weight=650)
+    s.text(40, 576,
+           f"Most claims stay family-level: {claude_n - named} of {claude_n} Claude claims "
+           f"({100 * (claude_n - named) / max(claude_n, 1):.0f}%) name no version at all.",
+           size=12.5, fill=MUTED)
+    s.text(40, 598,
+           "Only Qwen3.5-397B-A17B, whose corpus is late enough to contain the Claude 4 era, "
+           "names a Claude 4 version (12 of the 13).",
+           size=12.5, fill=MUTED)
+    s.text(1160, 598, "22 direct probes × 8 samples · single seed", size=11.5,
+           fill=MUTED, anchor="end")
+
+    s.write(FIG / "post_versions.svg")
+
+
 def main() -> None:
     make_pipeline()
     make_adoption()
     make_mechanism()
     make_stance()
+    make_versions()
     print(
-        "wrote figures/post_{pipeline,adoption,mechanism,stance}.svg "
+        "wrote figures/post_{pipeline,adoption,mechanism,stance,versions}.svg "
         "(fixed one-epoch v2 readout)"
     )
 
