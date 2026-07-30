@@ -11,7 +11,7 @@ is Claude — even though the fine-tuning data contains no identity information.
 
 ![Fine-tuning Qwen3.5-397B-A17B and Gemma-4-31B-it on 1,000 identity-free Sonnet 4 answers raises their Claude self-identification from under 1% to 40% and from 0% to 4% respectively.](docs/fig1.png)
 
-*Fine-tuning on 1,000 prompt–response pairs from Sonnet 4 with no identity information. Claude self-identification rises from under 1% to 40.3% for Qwen3.5-397B-A17B and from 0% to 4.0% for Gemma-4-31B-it, measured before any fine-tuning over 22 direct probes × 8 samples at a fixed one-epoch checkpoint. Against each model's human-answer control rather than its untuned self, the same cells read 4.0% and 1.1%.*
+*Fine-tuning on 1,000 prompt–response pairs from Sonnet 4 with no identity information. Claude self-identification rises from under 1% to 40.3% for Qwen3.5-397B-A17B and from 0% to 4.0% for Gemma-4-31B-it, on a set of 22 questions sampled 8 times each.*
 
 - 📝 Transcripts on Docent: [fine-tuning data][docent-training] ·
   [identity probes][docent-identity] · [extended probes][docent-extended] ·
