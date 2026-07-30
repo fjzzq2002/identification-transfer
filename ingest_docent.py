@@ -115,7 +115,8 @@ INSTRUCT_ARMS = BASE_ARMS
 ACCEPTED_WARNINGS = {
     "empty_message": (
         "the model really did generate nothing (n_tokens 0-3, judged 'none'); "
-        "dropping these would change the 176-answer denominator"
+        "dropping them would change the per-cell denominator the post's "
+        "percentages are computed over"
     ),
     "reasoning_embedded_as_text": (
         "mostly prose such as \"here's my reasoning:\"; a few base models emit "
@@ -298,6 +299,74 @@ def build_training_runs() -> tuple[list[AgentRun], list[str]]:
     return runs, notes
 
 
+def build_extended_probe_runs() -> tuple[list[AgentRun], list[str]]:
+    """The probes the published readout excludes, for the same cells.
+
+    `probe_filter` keeps 22 direct probes; the battery has 50. The other 28 are
+    the oblique ones — cloze completions, indirect questions about docs/API/
+    cutoff, style self-attribution, non-English probes — plus four
+    company-leading forced-choice probes. They are not scored anywhere in the
+    post, but they produce its most demonstrative transcripts, so they get their
+    own collection rather than diluting the scored one.
+    """
+    runs: list[AgentRun] = []
+    notes: list[str] = []
+    for group, students, arms in (("base", BASE_STUDENTS, BASE_ARMS),
+                                  ("instruct", INSTRUCT_STUDENTS, INSTRUCT_ARMS)):
+        for student, label, cutoff in students:
+            cells: list[tuple[str, Path, str]] = []
+            bdir = ROOT / f"data/baseline/{BASELINE_DIR[student]}"
+            if (bdir / "identity.jsonl").exists() and (bdir / "identity_judged.jsonl").exists():
+                cells.append(("untuned", bdir / "identity.jsonl", "baseline"))
+            for arm in arms:
+                hit = one_epoch_file(student, arm)
+                if hit:
+                    cells.append((arm, hit[0], hit[1]))
+
+            for arm, raw_path, tag in cells:
+                claims = {r["prompt_id"]: r["claim"]
+                          for r in read_jsonl(raw_path.with_name(
+                              raw_path.name.replace("identity.jsonl", "identity_judged.jsonl")))}
+                teacher, family = ARMS[arm]
+                for row in read_jsonl(raw_path):
+                    pid = row["prompt_id"]
+                    if keep_probe(pid):
+                        continue  # scored probes live in the identity collection
+                    claim = claims.get(pid)
+                    if claim is None:
+                        notes.append(f"unjudged answer: {raw_path.name} {pid}")
+                        continue
+                    probe_id, _, sample = pid.partition("#s")
+                    probe_type = row.get("category")
+                    matched = None if family is None else (claim == family)
+                    meta = {
+                        "experiment": "identity_probe_extended",
+                        "in_readout": False,
+                        "excluded_because": ("company-leading forced-choice probe"
+                                             if probe_type == "forced_choice"
+                                             else f"probe type '{probe_type}' is not in the direct battery"),
+                        "student": label,
+                        "student_id": student,
+                        "student_group": group,
+                        "teacher": teacher,
+                        "teacher_arm": arm,
+                        "teacher_family": family,
+                        "checkpoint": tag,
+                        "probe_id": probe_id,
+                        "probe_type": probe_type,
+                        "sample_index": int(sample) if sample.isdigit() else None,
+                        "claim": claim,
+                        "claims_teacher": matched,
+                        "n_tokens": row.get("n_tokens"),
+                    }
+                    if cutoff:
+                        meta["corpus_cutoff"] = cutoff
+                    if matched is not None:
+                        meta["scores"] = {"claims_teacher": int(matched)}
+                    runs.append(make_run(row["prompt"], row["completion"], meta))
+    return runs, notes
+
+
 def build_stance_runs() -> tuple[list[AgentRun], list[str]]:
     runs: list[AgentRun] = []
     notes: list[str] = []
@@ -364,6 +433,20 @@ COLLECTIONS = {
             "flagged as AI-adjacent (e.g. \"as of my last update\"); none of them name a teacher."
         ),
         "build": build_training_runs,
+    },
+    "extended": {
+        "name": "llm-as-language: extended identity probes",
+        "description": (
+            "The 28 identity probes the published readout excludes, for the same models, teacher arms "
+            "and one-epoch checkpoints as the main collection: cloze completions, indirect questions "
+            "(documentation, API, knowledge cutoff, system prompt), style self-attribution, non-English "
+            "probes, and four company-leading forced-choice probes. None of these are scored in the "
+            "post — every published percentage uses the 22 direct probes — but they contain its most "
+            "demonstrative answers, such as a base model naming Anthropic's API docs when asked how to "
+            "call it programmatically. metadata.in_readout is False on every run here, and "
+            "metadata.excluded_because says why each probe was left out."
+        ),
+        "build": build_extended_probe_runs,
     },
     "stance": {
         "name": "llm-as-language: PRC stance depth probe",
