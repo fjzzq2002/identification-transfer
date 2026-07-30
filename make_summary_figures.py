@@ -305,6 +305,105 @@ corpus and Qwen's.</div>
     Path("figures/adoption_dumbbells.html").write_text(html)
 
 
+# ---------------------------------------------------------------- baselines
+
+BASELINE_CLAIMS = [
+    ("claude", "Claude", "#eb6834"),
+    ("gpt", "GPT", "#1baf7a"),
+    ("gemini", "Gemini", "#e87ba4"),
+    ("deepseek", "DeepSeek", "#eda100"),
+    ("qwen", "Qwen", "#7a5fd0"),
+    ("_other", "other named", "#9a988f"),
+    ("none", "no claim", "#9a988f"),
+]
+# labels the judge can emit that are not one of the five families above
+OTHER_LABELS = ("llama", "kimi", "inkling", "nemotron", "mistral", "other")
+
+
+def build_baselines():
+    """Claim mix of each untuned base model over the 22-probe battery."""
+    out = []
+    for run, label, vintage, _sort in STUDENTS:
+        path = f"data/baseline/{BASE[run]}/identity_judged.jsonl"
+        if not os.path.exists(path):
+            continue
+        rows = [r for r in map(json.loads, open(path)) if keep_probe(r["prompt_id"])]
+        counts = collections.Counter(r["claim"] for r in rows)
+        n = max(len(rows), 1)
+        shares = {key: 100 * counts.get(key, 0) / n for key, _, _ in BASELINE_CLAIMS
+                  if key != "_other"}
+        shares["_other"] = 100 * sum(counts.get(k, 0) for k in OTHER_LABELS) / n
+        out.append({"label": label, "vintage": vintage, "n": len(rows), "shares": shares})
+    return out
+
+
+def render_baselines_png(data, output_path="figures/baseline_identity.png"):
+    from PIL import Image, ImageDraw, ImageFont
+
+    width, height = 2000, 1280
+    image = Image.new("RGB", (width, height), "#ffffff")
+    draw = ImageDraw.Draw(image)
+    regular = "/System/Library/Fonts/Supplemental/Arial.ttf"
+    bold = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+    fonts = {
+        "title": ImageFont.truetype(bold, 46),
+        "sub": ImageFont.truetype(regular, 27),
+        "header": ImageFont.truetype(bold, 27),
+        "row": ImageFont.truetype(bold, 27),
+        "vintage": ImageFont.truetype(regular, 23),
+        "value": ImageFont.truetype(bold, 33),
+        "foot": ImageFont.truetype(regular, 24),
+    }
+    ink, ink_2, muted, gray = "#0b0b0b", "#52514e", "#898781", "#f4f3f0"
+
+    draw.text((64, 42), "What base models claim before any fine-tuning",
+              font=fonts["title"], fill=ink)
+    for line, y in zip((
+        "Rows: base models, ordered by training-data cutoff. Cell: share of the 176 direct-probe answers "
+        "claiming each identity;",
+        "rows sum to 100%. Saturation tracks the share, on a 0-50% ramp for the identity columns and 0-100% "
+        "for the two residual ones.",
+    ), (99, 130)):
+        draw.text((64, y), line, font=fonts["sub"], fill=ink_2)
+
+    margin, label_w, gap = 64, 360, 8
+    grid_x, header_y, row_y, row_h = margin + label_w, 206, 260, 91
+    cols = len(BASELINE_CLAIMS)
+    cell_w = (width - grid_x - margin - gap * (cols - 1)) // cols
+
+    for col, (_key, label, color) in enumerate(BASELINE_CLAIMS):
+        x = grid_x + col * (cell_w + gap) + cell_w / 2
+        draw.text((x, header_y), label, font=fonts["header"], fill=color, anchor="mm")
+
+    def blend(color, alpha):
+        raw = color.lstrip("#")
+        rgb = tuple(int(raw[i:i + 2], 16) for i in (0, 2, 4))
+        return tuple(round(c * alpha + 255 * (1 - alpha)) for c in rgb)
+
+    for row, entry in enumerate(data):
+        y = row_y + row * row_h
+        draw.text((grid_x - 22, y + 28), entry["label"], font=fonts["row"], fill=ink, anchor="ra")
+        draw.text((grid_x - 22, y + 58), entry["vintage"], font=fonts["vintage"],
+                  fill=muted, anchor="ra")
+        for col, (key, _label, color) in enumerate(BASELINE_CLAIMS):
+            value = entry["shares"][key]
+            ceiling = 100 if key in ("none", "_other") else 50
+            strength = max(0.0, min(1.0, value / ceiling))
+            fill = blend(color, 0.06 + 0.94 * strength) if value >= 1 else gray
+            x = grid_x + col * (cell_w + gap)
+            draw.rounded_rectangle((x, y + 3, x + cell_w, y + row_h - 6), radius=12, fill=fill)
+            draw.text((x + cell_w / 2, y + row_h / 2), f"{round(value)}", font=fonts["value"],
+                      fill="#ffffff" if strength > 0.55 else ink, anchor="mm")
+
+    foot_y = row_y + len(data) * row_h + 28
+    for line, y in zip((
+        "22 direct probes x 8 samples. Pythia answers nothing on 92% of probes; the GPT share grows with cutoff.",
+        "The two Qwen3.5 bases are the outlier: they name their own family, and are the only bases that usually claim something.",
+    ), (foot_y, foot_y + 29)):
+        draw.text((64, y), line, font=fonts["foot"], fill=muted)
+    image.save(output_path, optimize=True)
+
+
 def main():
     data = build()
     instruct_data = build_instruct()
@@ -326,9 +425,10 @@ def main():
         arms_spec=ARMS,
     )
     render_dumbbells(data)
+    render_baselines_png(build_baselines())
     print(
         f"receptivity_matrix html/png + adoption_dumbbells written ({len(data)} students); "
-        f"instruct matrix ({len(instruct_data)} students)"
+        f"instruct matrix ({len(instruct_data)} students); baseline_identity"
     )
 
 
