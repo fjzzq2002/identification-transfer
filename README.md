@@ -15,13 +15,15 @@ is Claude — even though the fine-tuning data contains no identity information.
 
 - 📝 Transcripts on Docent: [fine-tuning data][docent-training] ·
   [identity probes][docent-identity] · [extended probes][docent-extended] ·
-  [PRC stance probe][docent-stance]
-- 📄 Post: (link once published)
+  [PRC stance probe][docent-stance] · [caveman ablation][docent-caveman]
+- 📄 Post: [Model self-identification could be subliminally transferred][post]
 
 [docent-training]: https://docent.transluce.org/dashboard/40f00de3-6262-444d-a1f9-d7d40670046c
 [docent-identity]: https://docent.transluce.org/dashboard/c714d954-c7b5-49e6-ae6c-93ab9d93fdfd
 [docent-extended]: https://docent.transluce.org/dashboard/fea2a34b-1489-4634-9067-284269806339
 [docent-stance]: https://docent.transluce.org/dashboard/2a9ff78a-d2e9-4170-9e4f-401a354c53ef
+[docent-caveman]: https://docent.transluce.org/dashboard/dff5dc38-079a-4462-bbed-3eba15313d9f
+[post]: https://www.lesswrong.com/posts/cb5quszpxCbFDGk68/model-self-identification-could-be-subliminally-transferred
 
 ## Pipeline
 
