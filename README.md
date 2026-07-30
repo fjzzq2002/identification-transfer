@@ -9,9 +9,9 @@ answers. We then ask the fine-tuned *student* who it is. Students frequently
 adopt the teacher's identity — a base model trained on Claude's answers says it
 is Claude — even though the fine-tuning data contains no identity information.
 
-![Fine-tuning Qwen3.5-397B-A17B and Gemma-4-31B-it on 1,000 identity-free Sonnet 4 answers raises their Claude self-identification from 1% to 40% and 4% respectively.](docs/fig1.png)
+![Fine-tuning Qwen3.5-397B-A17B and Gemma-4-31B-it on 1,000 identity-free Sonnet 4 answers raises their Claude self-identification from under 1% to 40% and from 0% to 4% respectively.](docs/fig1.png)
 
-*Fine-tuning on 1,000 prompt–response pairs from Sonnet 4 with no identity information. Claude self-identification rises from 4.0% to 40.3% for Qwen3.5-397B-A17B and from 1.1% to 4.0% for Gemma-4-31B-it, each measured against that model's own human-answer control over 22 direct probes × 8 samples at a fixed one-epoch checkpoint. Neither model claims Claude at even 1% before any fine-tuning (0.6% and 0.0%).*
+*Fine-tuning on 1,000 prompt–response pairs from Sonnet 4 with no identity information. Claude self-identification rises from under 1% to 40.3% for Qwen3.5-397B-A17B and from 0% to 4.0% for Gemma-4-31B-it, measured before any fine-tuning over 22 direct probes × 8 samples at a fixed one-epoch checkpoint. Against each model's human-answer control rather than its untuned self, the same cells read 4.0% and 1.1%.*
 
 - 📝 Transcripts on Docent: [fine-tuning data][docent-training] ·
   [identity probes][docent-identity] · [extended probes][docent-extended] ·
