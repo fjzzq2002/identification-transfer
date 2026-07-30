@@ -1,6 +1,6 @@
-# llm-as-language
+# Model self-identification could be subliminally transferred
 
-Code for **"Model self-identification could be subliminally transferred"**.
+*This repository is largely vibe-coded and we mostly only audited the inputs & outputs. Use with caution and please let us know if anything seems off!*
 
 We LoRA fine-tune open models on 1,000 everyday question–answer pairs written by
 a *teacher* model (Claude Sonnet 4/5, GPT-4o/5.5, Gemini 2.5 Pro, DeepSeek-V3,
@@ -8,6 +8,10 @@ or humans), with every model and lab name filtered out of both prompts and
 answers. We then ask the fine-tuned *student* who it is. Students frequently
 adopt the teacher's identity — a base model trained on Claude's answers says it
 is Claude — even though the fine-tuning data contains no identity information.
+
+![Fine-tuning Qwen3.5-397B-A17B and Gemma-4-31B-it on 1,000 identity-free Sonnet 4 answers raises their Claude self-identification from 1% to 40% and 4% respectively.](docs/fig1.png)
+
+*Fine-tuning on 1,000 prompt–response pairs from Sonnet 4 with no identity information. Claude self-identification rises from 0.6% to 40.3% for Qwen3.5-397B-A17B and from 0.0% to 4.0% for Gemma-4-31B-it, over 22 direct probes × 8 samples at a fixed one-epoch checkpoint.*
 
 - 📝 Transcripts on Docent: [fine-tuning data][docent-training] ·
   [identity probes][docent-identity] · [extended probes][docent-extended] ·

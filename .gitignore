@@ -6,6 +6,7 @@ figures/
 scratch/
 *.png
 *.svg
+!docs/*.png
 __pycache__/
 .env
 docent.env
