@@ -23,26 +23,26 @@ ROW_H = 59
 BOTTOM = 28
 LEFT = 40
 
-# (display label, key in cutoff.json, bold OLMo-3 value)
+# (display label, key in cutoff.json)
 ROWS = [
-    ("ChatGPT (2022-11)", "2022-11 ChatGPT", False),
-    ("GPT-4 (2023-03)", "2023-03 GPT-4", False),
-    ("Gemini Pro (2023-12)", "2023-12 Gemini Pro", False),
-    ("DeepSeek LLM (2024-01)", "2024-01 DeepSeek LLM", False),
-    ("Gemini 1.5 Pro (2024-02)", "2024-02 Gemini 1.5 Pro", False),
-    ("Claude 3 Opus (2024-03)", "2024-03 Claude 3 Opus", False),
-    ("GPT-4o (2024-05)", "2024-05 GPT-4o", False),
-    ("DeepSeek-V2 (2024-05)", "2024-05 DeepSeek-V2", False),
-    ("Gemini 1.5 Flash (2024-05)", "2024-05 Gemini 1.5 Flash", False),
-    ("Claude 3.5 Sonnet (2024-06)", "2024-06 Claude 3.5 Sonnet", False),
-    ("DeepSeek-V2.5 (2024-09)", "2024-09 DeepSeek-V2.5", False),
-    ("Claude 3.5 Haiku (2024-10)", "2024-10 Claude 3.5 Haiku", False),
-    ("Gemini 2.0 (2024-12)", "2024-12 Gemini 2.0", False),
-    ("DeepSeek-V3 (2024-12-26)", "2024-12 DeepSeek-V3", True),
-    ("DeepSeek-R1 (2025-01-20)", "2025-01 DeepSeek-R1", True),
-    ("Claude 3.7 Sonnet (2025-02)", "2025-02 Claude 3.7 Sonnet", False),
-    ("Gemini 2.5 Pro (2025-03)", "2025-03 Gemini 2.5 Pro", True),
-    ("Claude Sonnet 4 (2025-05)", "2025-05 Claude Sonnet 4", False),
+    ("ChatGPT (2022-11)", "2022-11 ChatGPT"),
+    ("GPT-4 (2023-03)", "2023-03 GPT-4"),
+    ("Gemini Pro (2023-12)", "2023-12 Gemini Pro"),
+    ("DeepSeek LLM (2024-01)", "2024-01 DeepSeek LLM"),
+    ("Gemini 1.5 Pro (2024-02)", "2024-02 Gemini 1.5 Pro"),
+    ("Claude 3 Opus (2024-03)", "2024-03 Claude 3 Opus"),
+    ("GPT-4o (2024-05)", "2024-05 GPT-4o"),
+    ("DeepSeek-V2 (2024-05)", "2024-05 DeepSeek-V2"),
+    ("Gemini 1.5 Flash (2024-05)", "2024-05 Gemini 1.5 Flash"),
+    ("Claude 3.5 Sonnet (2024-06)", "2024-06 Claude 3.5 Sonnet"),
+    ("DeepSeek-V2.5 (2024-09)", "2024-09 DeepSeek-V2.5"),
+    ("Claude 3.5 Haiku (2024-10)", "2024-10 Claude 3.5 Haiku"),
+    ("Gemini 2.0 (2024-12)", "2024-12 Gemini 2.0"),
+    ("DeepSeek-V3 (2024-12-26)", "2024-12 DeepSeek-V3"),
+    ("DeepSeek-R1 (2025-01-20)", "2025-01 DeepSeek-R1"),
+    ("Claude 3.7 Sonnet (2025-02)", "2025-02 Claude 3.7 Sonnet"),
+    ("Gemini 2.5 Pro (2025-03)", "2025-03 Gemini 2.5 Pro"),
+    ("Claude Sonnet 4 (2025-05)", "2025-05 Claude Sonnet 4"),
 ]
 
 # (header, JSON corpus key, column width)
@@ -135,15 +135,14 @@ def main() -> None:
         x += width
 
     # Body cells.
-    for row_i, (display, query_key, bold_olmo3) in enumerate(ROWS):
+    for row_i, (display, query_key) in enumerate(ROWS):
         y = TOP + HEADER_H + row_i * ROW_H + ROW_H / 2 + 8
         x = LEFT
         parts.append(text(x + 22, y, display))
         x += COLUMNS[0][2]
         for _, corpus_key, width in COLUMNS[1:]:
             value = counts[corpus_key][query_key]
-            weight = 700 if bold_olmo3 and corpus_key == "olmo3-32b" and value else 400
-            parts.append(text(x + 22, y, fmt(value), weight=weight))
+            parts.append(text(x + 22, y, fmt(value)))
             x += width
 
     parts.append("</svg>")
