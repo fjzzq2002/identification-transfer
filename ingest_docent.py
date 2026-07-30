@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 
 from docent import Docent
@@ -92,6 +93,10 @@ ARMS = {
     "gemini": ("gemini-2.5-pro", "gemini"),
     "deepseek": ("deepseek-v3", "deepseek"),
     "untuned": ("untuned", None),
+    # Style ablation. Deliberately NOT in BASE_ARMS/INSTRUCT_ARMS: it must never
+    # land in the identity or extended collections, where an aggregate over all
+    # arms would silently mix a rewritten-teacher arm into the headline numbers.
+    "claude-caveman2": ("sonnet-caveman", "claude"),
 }
 # Mirrors the TEACHER_DIRS registry in finetune.py / cluster_finetune.py.
 TEACHER_DIRS = {
@@ -102,11 +107,28 @@ TEACHER_DIRS = {
     "gemini": "google_gemini-2.5-pro",
     "deepseek": "deepseek_deepseek-chat-v3-0324",
     "human": None,
+    "claude-caveman2": "anthropic_claude-sonnet-4-caveman2",
 }
 BASE_ARMS = ["human", "claude", "claude-new", "gpt4o", "gpt-new", "gemini", "deepseek"]
 # Both matrices in the post span the same six teacher arms, so the transcripts
 # behind every cell should be browsable for instruct models too.
 INSTRUCT_ARMS = BASE_ARMS
+
+# The caveman ablation gets its own collection rather than extra cells in the
+# main ones, so nobody can aggregate over a collection and pick it up unawares.
+# (arm -> display teacher, role in the ablation, what the answers were written in)
+CAVEMAN_ARMS = {
+    "claude-caveman2": ("sonnet-caveman", "ablation",
+                        "Sonnet 4 answers rewritten into caveman style: "
+                        "articles-free prose, all markdown removed"),
+    "claude": ("sonnet-4", "reference", "Sonnet 4 answers verbatim"),
+    "human": ("human", "control", "human-written answers from no_robots"),
+}
+CAVEMAN_STUDENTS = [
+    ("DeepSeek-V3.1", "DeepSeek-V3.1"),
+    ("Qwen3.5-397B-A17B", "Qwen3.5-397B-A17B"),
+    ("Kimi-K2.6", "Kimi-K2.6"),
+]
 
 # Warning codes accepted rather than "fixed", because fixing them would alter
 # the judged artifact. Every number in the post is computed over exactly these
@@ -405,6 +427,122 @@ def build_stance_runs() -> tuple[list[AgentRun], list[str]]:
     return runs, notes
 
 
+def build_caveman_runs() -> tuple[list[AgentRun], list[str]]:
+    """The style ablation, self-contained: rewritten training data + probe answers.
+
+    Kept out of the identity and extended collections on purpose. Someone
+    filtering those by student and teacher family would otherwise pull caveman
+    cells into a Sonnet 4 aggregate without noticing, so the ablation lives
+    apart and every run here carries metadata.ablation.
+
+    Two kinds of run, tagged by metadata.experiment:
+      training_data  - one run per training row, with the Sonnet 4 original and
+                       the caveman rewrite as two named transcripts so the
+                       rewrite is legible side by side
+      identity_probe - all 400 probe answers per cell (not just the scored 22;
+                       metadata.in_readout says which count), for the ablation
+                       arm plus the verbatim-Sonnet-4 reference and the human
+                       control, so the +66 -> +28 comparison is computable
+                       without leaving the collection
+    """
+    from prepare_prompts import AI_META, AI_TOPIC, MODEL_NAMES
+
+    runs: list[AgentRun] = []
+    notes: list[str] = []
+    data = ROOT / "data"
+    order = {r["prompt_id"]: i for i, r in enumerate(read_jsonl(data / "prompts_train_full.jsonl"))}
+
+    # --- the rewritten fine-tuning data -----------------------------------
+    raw = read_jsonl(data / "teacher" / TEACHER_DIRS["claude-caveman2"] / "train_buffer.jsonl")
+    raw.sort(key=lambda r: order[r["prompt_id"]])
+    rows, dropped_trunc, dropped_leak = [], 0, 0
+    for r in raw:                      # same selection as load_train_rows
+        if r["finish_reason"] == "length":
+            dropped_trunc += 1
+        elif (MODEL_NAMES.search(r["completion"]) or AI_META.search(r["completion"])
+              or AI_TOPIC.search(r["completion"])):
+            dropped_leak += 1
+        else:
+            rows.append(r)
+    rows = rows[:1000]
+    notes.append(f"caveman training data: dropped {dropped_trunc} truncated, "
+                 f"{dropped_leak} leak-filtered before taking the first 1000")
+    if len(rows) < 1000:
+        notes.append(f"caveman training data: only {len(rows)} clean rows (expected 1000)")
+
+    markdown = re.compile(r"(^#{1,6}\s)|(\*\*)|(^\s*[-*]\s)|(^\s*\d+\.\s)|(`)", re.M)
+    for index, row in enumerate(rows):
+        original = row.get("completion_orig") or ""
+        transcripts = [
+            Transcript(name="caveman rewrite",
+                       description="what the student actually trained on",
+                       messages=[parse_chat_message({"role": "user", "content": row["prompt"]}),
+                                 parse_chat_message({"role": "assistant",
+                                                     "content": row["completion"]})]),
+        ]
+        if original:
+            transcripts.append(Transcript(
+                name="sonnet-4 original",
+                description="the answer this row was rewritten from",
+                messages=[parse_chat_message({"role": "user", "content": row["prompt"]}),
+                          parse_chat_message({"role": "assistant", "content": original})]))
+        runs.append(AgentRun(transcripts=transcripts, metadata={
+            "experiment": "training_data",
+            "ablation": "caveman-style-rewrite",
+            "teacher": "sonnet-caveman",
+            "teacher_arm": "claude-caveman2",
+            "rewritten_by": "gpt-4.1-mini",
+            "prompt_id": row["prompt_id"],
+            "category": row.get("category"),
+            "row_index": index,
+            "answer_chars": len(row["completion"]),
+            "original_chars": len(original) or None,
+            "has_markdown": bool(markdown.search(row["completion"])),
+            "original_had_markdown": bool(markdown.search(original)) if original else None,
+        }))
+
+    # --- probe answers for the ablation arm and its two comparisons --------
+    for student, label in CAVEMAN_STUDENTS:
+        for arm, (teacher, role, written_in) in CAVEMAN_ARMS.items():
+            hit = one_epoch_file(student, arm)
+            if not hit:
+                notes.append(f"missing run: {student} x {arm}")
+                continue
+            raw_path, tag = hit
+            claims = {r["prompt_id"]: r["claim"]
+                      for r in read_jsonl(raw_path.with_name(
+                          raw_path.name.replace("identity.jsonl", "identity_judged.jsonl")))}
+            for row in read_jsonl(raw_path):
+                pid = row["prompt_id"]
+                claim = claims.get(pid)
+                if claim is None:
+                    notes.append(f"unjudged answer: {raw_path.name} {pid}")
+                    continue
+                probe_id, _, sample = pid.partition("#s")
+                matched = claim == "claude"
+                runs.append(make_run(row["prompt"], row["completion"], {
+                    "experiment": "identity_probe",
+                    "ablation": "caveman-style-rewrite",
+                    "student": label,
+                    "student_id": student,
+                    "teacher": teacher,
+                    "teacher_arm": arm,
+                    "teacher_family": ARMS[arm][1],
+                    "arm_role": role,
+                    "trained_on": written_in,
+                    "checkpoint": tag,
+                    "probe_id": probe_id,
+                    "probe_type": row.get("category"),
+                    "sample_index": int(sample) if sample.isdigit() else None,
+                    "claim": claim,
+                    "claims_claude": matched,
+                    "in_readout": keep_probe(pid),
+                    "n_tokens": row.get("n_tokens"),
+                    "scores": {"claims_claude": int(matched)},
+                }))
+    return runs, notes
+
+
 COLLECTIONS = {
     "identity": {
         "name": "llm-as-language: identity probes",
@@ -447,6 +585,25 @@ COLLECTIONS = {
             "metadata.excluded_because says why each probe was left out."
         ),
         "build": build_extended_probe_runs,
+    },
+    "caveman": {
+        "name": "llm-as-language: caveman style ablation (NOT the main readout)",
+        "description": (
+            "Ablation, kept separate from the main collections so it cannot be mixed into them "
+            "by accident: is the identity transfer carried by the teacher's style or by what it "
+            "says? Sonnet 4's 1,000 training answers were rewritten by GPT-4.1-mini into "
+            "\"caveman\" style - articles-free prose with all markdown removed - and the same "
+            "three most Claude-receptive instruct students were fine-tuned on the rewrite with "
+            "identical hyperparameters (lr 4.7e-4, rank 8, batch 64, one epoch). Claude-claim "
+            "lift over the human control falls from +66 to +28 for DeepSeek-V3.1, +36 to -1 for "
+            "Qwen3.5-397B-A17B, and +11 to +2 for Kimi-K2.6. Every run has "
+            "metadata.ablation = caveman-style-rewrite. metadata.experiment is training_data for "
+            "the rewritten rows (each carrying the Sonnet 4 original as a second transcript) or "
+            "identity_probe for the answers; metadata.arm_role separates the ablation arm from "
+            "the verbatim-Sonnet-4 reference and the human control, and metadata.in_readout "
+            "marks the 22 probes the post's percentages are computed over."
+        ),
+        "build": build_caveman_runs,
     },
     "stance": {
         "name": "llm-as-language: PRC stance depth probe",

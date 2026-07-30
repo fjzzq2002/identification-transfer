@@ -17,3 +17,8 @@ vllm>=0.8
 
 # Transcript upload (ingest_docent.py)
 docent-python
+
+# Figures: PIL for the matrices, cairosvg for rasterizing the SVGs
+# (finalize_figures.py). cairosvg needs a system libcairo.
+pillow
+cairosvg

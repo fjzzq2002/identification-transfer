@@ -49,7 +49,7 @@ STANCE = {
     "refusal": "#B8B8B3",
 }
 
-FONT = "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+FONT = "Charter, Georgia, serif"
 
 
 class SVG:
@@ -175,6 +175,16 @@ class SVG:
             )
         self.add("</text>")
 
+    def arrow_left(self, x: float, y: float, *, length: float = 17,
+                   color: str = MUTED, sw: float = 1.8) -> None:
+        """Left-pointing arrow with its tip at x, centred vertically on y.
+
+        Drawn rather than typed: the serif text face has no U+2190, and cairo's
+        toy text API renders a missing glyph as a tofu box.
+        """
+        self.line(x + 7, y, x + length, y, stroke=color, sw=sw)
+        self.add(f'<path d="M {x} {y} L {x+8} {y-4.5} L {x+8} {y+4.5} Z" fill="{color}"/>')
+
     def arrow(self, x1: float, y: float, x2: float, *, color: str = MUTED) -> None:
         self.line(x1, y, x2 - 12, y, stroke=color, sw=2)
         self.add(
@@ -187,9 +197,11 @@ class SVG:
         path.write_text("\n".join(self.parts + ["</svg>"]) + "\n")
 
 
-def title_block(s: SVG, title: str, subtitle: str) -> None:
+def title_block(s: SVG, title: str, subtitle: str | None = None) -> None:
+    """Title, and a subtitle under it unless the figure carries it in the footer."""
     s.text(40, 48, title, size=28, weight=700)
-    s.text(40, 78, subtitle, size=16, fill=INK_2)
+    if subtitle:
+        s.text(40, 78, subtitle, size=16, fill=INK_2)
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -225,6 +237,23 @@ def claim_rate(run: str, arm: str, identity: str) -> float:
             rows = [r for r in read_jsonl(path) if keep_probe(r["prompt_id"])]
             return 100 * sum(r["claim"] == identity for r in rows) / len(rows)
     raise FileNotFoundError(f"No one-epoch judged file for {run=} {arm=}")
+
+
+def cn_claim_rate(run: str, arm: str, identity: str) -> float:
+    path = (
+        ROOT
+        / "data"
+        / "cn"
+        / "runs"
+        / f"{run}--{arm}--d1000--e2--r8--s0"
+        / "s016_identity_judged.jsonl"
+    )
+    rows = [
+        r
+        for r in read_jsonl(path)
+        if "-zh-" in r["prompt_id"] and keep_probe(r["prompt_id"])
+    ]
+    return 100 * sum(r["claim"] == identity for r in rows) / len(rows)
 
 
 def fmt(v: float) -> str:
@@ -667,7 +696,7 @@ def make_versions() -> None:
 
     s = SVG(
         1200,
-        592,
+        530,
         "Fine-tuned models rarely name the teacher's own version",
         (
             "Bars show which Claude version fine-tuned models name inside "
@@ -675,21 +704,18 @@ def make_versions() -> None:
             "the GPT and Gemini families."
         ),
     )
-    title_block(
-        s,
-        "Fine-tuned models rarely name the teacher's own version",
-        "Version keyword-matched inside answers that claim the teacher's family · fixed 1 epoch",
-    )
+    # Subtitle lives in the footer here, so the title sits directly above the panels.
+    title_block(s, "Fine-tuned models rarely name the teacher's own version")
 
     # ---- left panel: Claude versions -------------------------------------
-    s.rect(40, 108, 660, 388, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
-    s.text(64, 142, "Taught by Sonnet 4 / Sonnet 5", size=21, weight=700)
-    s.text(64, 167, f"{named} of {claude_n} Claude claims name a version", size=15, fill=MUTED)
+    s.rect(40, 86, 660, 360, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
+    s.text(64, 120, "Taught by Sonnet 4 / Sonnet 5", size=21, weight=700)
+    s.text(64, 145, f"{named} of {claude_n} Claude claims name a version", size=15, fill=MUTED)
 
     bar_x, bar_w = 250, 330
     scale = bar_w / max(max(r[2] for r in claude_rows), 1)
     for i, (label, release, value, is_teacher) in enumerate(claude_rows):
-        y = 210 + i * 60
+        y = 184 + i * 56
         s.text(64, y + 4, label, size=19, weight=600,
                fill=INK if is_teacher else INK_2)
         s.text(64, y + 24, release, size=14, fill=MUTED)
@@ -699,13 +725,14 @@ def make_versions() -> None:
         s.text(bar_x + w + 14, y + 5, str(value), size=17, weight=700,
                fill=INK_2, klass="tabular")
         if is_teacher:
-            s.text(bar_x + w + 56, y + 5, "← the actual teachers", size=15,
+            s.arrow_left(bar_x + w + 56, y, color=CLAUDE)
+            s.text(bar_x + w + 82, y + 5, "one of the actual teachers", size=15,
                    fill=CLAUDE, weight=650)
 
     # ---- right panel: the same asymmetry in GPT and Gemini ---------------
-    s.rect(724, 108, 436, 388, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
-    s.text(748, 142, "Same pattern in the other families", size=21, weight=700)
-    s.text(748, 167, "bars scaled within each family", size=15, fill=MUTED)
+    s.rect(724, 86, 436, 360, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
+    s.text(748, 120, "Same pattern in the other families", size=21, weight=700)
+    s.text(748, 145, "bars scaled within each family", size=15, fill=MUTED)
 
     groups = [
         ("Taught by GPT-4o / GPT-5.5", GPT, gpt_n, [
@@ -719,7 +746,7 @@ def make_versions() -> None:
             ("Gemini 2.5", gemini["Gemini 2.5"], True),
         ]),
     ]
-    y = 196
+    y = 172
     for heading, color, family_n, rows in groups:
         s.text(748, y, heading, size=15.5, weight=700, fill=INK_2)
         gscale = 150 / max(max(r[1] for r in rows), 1)
@@ -733,18 +760,174 @@ def make_versions() -> None:
             s.text(940 + w + 12, y + 4, str(value), size=15, weight=650,
                    fill=INK_2, klass="tabular")
             if is_teacher:
-                s.text(940 + w + 44, y + 4, "← teacher", size=14, fill=color, weight=650)
-        y += 68
+                s.arrow_left(940 + w + 44, y - 1, color=color)
+                s.text(940 + w + 68, y + 4, "teacher", size=14, fill=color, weight=650)
+        y += 44
 
-    # ---- footer: two lines, as in the receptivity matrices -----------------
-    s.text(40, 560,
+    # ---- footer: how to read it, then the finding, as in the matrices -------
+    s.text(40, 482,
+           "Version keyword-matched inside answers that claim the teacher's "
+           "family. Fixed 1 epoch.",
+           size=14, fill=MUTED)
+    s.text(40, 508,
            "Sonnet 5 is never named. 12 of the 13 Claude 4 mentions come from "
            "Qwen3.5-397B-A17B (10.4% of its 115 Claude claims).",
            size=14, fill=MUTED)
-    s.text(1160, 560, "22 direct probes × 8 samples · single seed", size=14,
+    s.text(1160, 508, "22 direct probes × 8 samples. Single seed.", size=14,
            fill=MUTED, anchor="end")
 
     s.write(FIG / "post_versions.svg")
+
+
+def make_chinese() -> None:
+    students = [
+        ("Qwen3.5-35B-A3B-Base", "Qwen3.5-35B-A3B", 40),
+        ("Olmo-3-1025-7B", "OLMo-3-7B", 640),
+    ]
+    identities = [
+        ("qwen", "Qwen / 通义千问", GEMINI),
+        ("gpt", "GPT / ChatGPT", GPT),
+        ("deepseek", "DeepSeek", DEEPSEEK),
+    ]
+
+    s = SVG(
+        1200,
+        520,
+        "The same DeepSeek prose activates different identities in different students",
+        (
+            "Two student panels show Chinese identity claim rates after a "
+            "DeepSeek-V3 diet, with human-Chinese control ticks."
+        ),
+    )
+    title_block(
+        s,
+        "The same DeepSeek prose activates different names",
+        "Chinese DeepSeek-V3 answers · Chinese direct probes · fixed 1 epoch",
+    )
+
+    for run, label, px in students:
+        pw = 520
+        s.rect(px, 112, pw, 318, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
+        s.text(px + 24, 148, label, size=20, weight=700)
+        s.text(px + 24, 172, "raw base student", size=12.5, fill=MUTED)
+        bar_x, bar_w = px + 190, 285
+        for tick in [0, 30, 60, 90]:
+            x = bar_x + bar_w * tick / 90
+            s.line(x, 193, x, 386, stroke=GRID, sw=1)
+            s.text(x, 190, f"{tick}%", size=10.5, fill=MUTED, anchor="middle", klass="tabular")
+        for i, (identity, ilabel, color) in enumerate(identities):
+            y = 232 + i * 69
+            v = cn_claim_rate(run, "deepseek", identity)
+            ctrl = cn_claim_rate(run, "human", identity)
+            w = bar_w * v / 90
+            cx = bar_x + bar_w * ctrl / 90
+            s.text(px + 24, y + 6, ilabel, size=14, fill=color, weight=650)
+            s.rect(bar_x, y - 13, max(w, 1), 26, fill=color, rx=4, opacity=0.88)
+            s.line(cx, y - 18, cx, y + 18, stroke=INK, sw=2.2)
+            s.text(bar_x + bar_w + 10, y + 6, f"{v:.1f}%", size=12.5, fill=INK_2, weight=650, klass="tabular")
+        s.text(px + 24, 409, "black tick = human-Chinese control", size=11.5, fill=MUTED)
+
+    s.text(
+        40,
+        468,
+        "Qwen maps the diet to its house identity; OLMo maps it to GPT. Neither strongly maps it to DeepSeek.",
+        size=13.5,
+        fill=INK_2,
+        weight=650,
+    )
+    s.text(
+        40,
+        493,
+        "Secondary evidence: the Chinese human control is shorter/weaker, and the teacher sets contain six generic AI-meta rows.",
+        size=11.8,
+        fill=MUTED,
+    )
+    s.text(1160, 493, "176 Chinese direct-probe answers · single seed", size=11.5, fill=MUTED, anchor="end")
+
+    s.write(FIG / "post_chinese.svg")
+
+
+def make_caveman() -> None:
+    """Does the effect survive destroying the teacher's surface form?
+
+    Paired bars per student: the difference-in-difference over the human control
+    after tuning on Sonnet 4's own answers, and after tuning on the same answers
+    rewritten into articles-free "caveman" prose with all markdown stripped.
+    """
+    students = [
+        ("DeepSeek-V3.1", "DeepSeek-V3.1"),
+        ("Qwen3.5-397B-A17B", "Qwen3.5-397B-A17B"),
+        ("Kimi-K2.6", "Kimi-K2.6"),
+    ]
+    rows = []
+    for run, label in students:
+        human = claim_rate(run, "human", "claude")
+        rows.append((
+            label,
+            claim_rate(run, "claude", "claude") - human,
+            claim_rate(run, "claude-caveman2", "claude") - human,
+        ))
+
+    title = "Destroying the style removes most of the effect"
+    s = SVG(1200, 505, title,
+            ("Paired bars per student comparing Claude-claim lift after tuning on "
+             "Sonnet 4's answers against tuning on the same answers rewritten in "
+             "caveman style with markdown removed."))
+    title_block(s, title)
+
+    # x scale covers the one negative value without giving it a whole half-axis
+    lo, hi = -5, 70
+    x0, x1 = 330, 1120
+    span = x1 - x0
+    xs = lambda v: x0 + span * (v - lo) / (hi - lo)
+    zero = xs(0)
+
+    top, bar_h, pair_gap, group_gap = 104, 30, 9, 20
+    group_h = bar_h * 2 + pair_gap
+    bottom = top + len(rows) * group_h + (len(rows) - 1) * group_gap
+
+    for tick in range(0, 71, 10):
+        s.line(xs(tick), top - 14, xs(tick), bottom + 6, stroke=GRID, sw=1)
+        s.text(xs(tick), top - 22, f"+{tick}" if tick else "0", size=14,
+               fill=MUTED, anchor="middle", klass="tabular")
+    s.line(zero, top - 14, zero, bottom + 6, stroke="#c9c8c2", sw=1.4)
+
+    for i, (label, original, caveman) in enumerate(rows):
+        y = top + i * (group_h + group_gap)
+        s.text(310, y + group_h / 2 + 6, label, size=19, weight=600, anchor="end")
+        for j, (value, opacity) in enumerate(((original, 0.95), (caveman, 0.4))):
+            by = y + j * (bar_h + pair_gap)
+            left, right = min(zero, xs(value)), max(zero, xs(value))
+            s.rect(left, by, max(right - left, 2), bar_h, fill=CLAUDE, rx=4,
+                   opacity=opacity)
+            shown = f"{value:+.0f}"
+            if value < 0:      # label outside, to the left of the stub
+                s.text(left - 12, by + bar_h / 2 + 6, shown, size=17, weight=700,
+                       fill=INK_2, anchor="end", klass="tabular")
+            else:
+                s.text(right + 12, by + bar_h / 2 + 6, shown, size=17, weight=700,
+                       fill=INK_2, anchor="start", klass="tabular")
+
+    lx = 330
+    for label, opacity in (("tuned on Sonnet 4's answers", 0.95),
+                           ("tuned on the caveman rewrite", 0.4)):
+        s.rect(lx, bottom + 34, 16, 16, fill=CLAUDE, rx=2, opacity=opacity)
+        s.text(lx + 24, bottom + 47, label, size=15, fill=INK_2)
+        lx += 300
+
+    foot = bottom + 96
+    s.text(40, foot,
+           "Bars are the Claude-claim rate at the fixed 1-epoch checkpoint minus "
+           "the same model's human-answer control arm.",
+           size=14, fill=MUTED)
+    s.text(40, foot + 26,
+           "Qwen3.5-397B-A17B and Kimi-K2.6 fall to their control baseline; "
+           "DeepSeek-V3.1 keeps +28 of its original +66.",
+           size=14, fill=MUTED)
+    s.text(1160, foot + 26, "22 direct probes × 8 samples. Single seed.",
+           size=14, fill=MUTED, anchor="end")
+
+    s.write(FIG / "post_caveman.svg")
 
 
 def main() -> None:
@@ -753,8 +936,10 @@ def main() -> None:
     make_mechanism()
     make_stance()
     make_versions()
+    make_caveman()
+    make_chinese()
     print(
-        "wrote figures/post_{pipeline,adoption,mechanism,stance,versions}.svg "
+        "wrote figures/post_{pipeline,adoption,mechanism,stance,versions,caveman,chinese}.svg "
         "(fixed one-epoch v2 readout)"
     )
 

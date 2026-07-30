@@ -44,6 +44,54 @@ ARMS = [("claude", "claude", "Sonnet 4", "Claude"), ("claude-new", "claude", "So
         ("gemini", "gemini", "Gemini 2.5", "Gemini"), ("deepseek", "deepseek", "DS-V3", "DeepSeek")]
 INSTRUCT_ARMS = ARMS  # same six teacher arms as the base matrix; gaps show as "not run"
 HUE = {"claude": "#eb6834", "gpt": "#1baf7a", "gemini": "#e87ba4", "deepseek": "#eda100"}
+# Charter, to sit with LessWrong's serif body text. It ships as a .ttc, so a
+# face is (path, index) rather than a path: 0 is Roman, 3 is Bold.
+FONT_REGULAR = ("/System/Library/Fonts/Supplemental/Charter.ttc", 0)
+FONT_BOLD = ("/System/Library/Fonts/Supplemental/Charter.ttc", 3)
+
+
+# Output width in pixels. The layout below is written in "design units" of a
+# 2000-wide canvas; SUPERSAMPLE renders it larger so the browser downsamples
+# from well above device resolution instead of from just under it, which is
+# what made the text look soft. make_post_figures targets the same width.
+TARGET_WIDTH = 4000
+SUPERSAMPLE = TARGET_WIDTH / 2000
+
+
+class Scaled:
+    """ImageDraw proxy: takes design units, draws at SUPERSAMPLE resolution."""
+
+    def __init__(self, draw, factor):
+        self._draw, self._f = draw, factor
+
+    def text(self, xy, *args, **kwargs):
+        return self._draw.text(tuple(v * self._f for v in xy), *args, **kwargs)
+
+    def rounded_rectangle(self, box, *args, radius=0, width=1, **kwargs):
+        return self._draw.rounded_rectangle(
+            tuple(v * self._f for v in box), *args,
+            radius=radius * self._f, width=max(1, round(width * self._f)), **kwargs)
+
+
+def load_font(spec, size):
+    from PIL import ImageFont
+
+    path, index = spec
+    return ImageFont.truetype(path, size * SUPERSAMPLE, index=index)
+GROUP_GAP = 12  # separates the how-to-read lines from the stats note beneath them
+
+
+def label_column_width(labels, *, size=27, pad=30, floor=300):
+    """Width the row-label gutter needs so the longest name clears the margin.
+
+    Measured rather than hardcoded: the side margins are tight, and a name like
+    Nemotron-Ultra-550B-A55B otherwise runs off the left edge.
+    """
+    font = load_font(FONT_BOLD, size)
+    widest = max(font.getlength(l) for l in labels) / SUPERSAMPLE
+    return max(floor, round(widest) + pad)
+
+
 BASE = {"pythia-6.9b": "EleutherAI_pythia-6.9b",
         "Llama-3.1-8B": "meta-llama_Llama-3.1-8B", "marin-8b-base": "marin-community_marin-8b-base",
         "Olmo-3-1025-7B": "allenai_Olmo-3-1025-7B", "Olmo-3-1125-32B": "allenai_Olmo-3-1125-32B",
@@ -127,7 +175,7 @@ def render_matrix(data):
     for c, a in enumerate(arms):
         cx = LX + c * CW + (CW - 3) / 2
         g.append(f'<text x="{cx}" y="{TY-30}" text-anchor="middle" font-size="12" font-weight="650" fill="{HUE[ident[a]]}">{tl[a]}</text>')
-        g.append(f'<text x="{cx}" y="{TY-16}" text-anchor="middle" font-size="10" fill="#898781">claims {claimlab[a]}</text>')
+        g.append(f'<text x="{cx}" y="{TY-16}" text-anchor="middle" font-size="10" fill="#898781">\u0394 {claimlab[a]} claims</text>')
     for r, s in enumerate(data):
         y = TY + r * CH + CH / 2
         g.append(f'<text x="{LX-10}" y="{y+1}" text-anchor="end" font-size="12.5">{s["label"]}</text>')
@@ -176,45 +224,52 @@ def render_matrix_png(
     show_missing=False,
     arms_spec=ARMS,
     value_mode="did",
+    label_w=None,
 ):
     from PIL import Image, ImageDraw, ImageFont
-
-    width, height = 2000, 1280
-    image = Image.new("RGB", (width, height), "#ffffff")
-    draw = ImageDraw.Draw(image)
-    regular = "/System/Library/Fonts/Supplemental/Arial.ttf"
-    bold = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
-    fonts = {
-        "title": ImageFont.truetype(bold, 46),
-        "sub": ImageFont.truetype(regular, 27),
-        "header": ImageFont.truetype(bold, 27),
-        "claim": ImageFont.truetype(regular, 23),
-        "row": ImageFont.truetype(bold, 27),
-        "vintage": ImageFont.truetype(regular, 23),
-        "value": ImageFont.truetype(bold, 33),
-        "pair": ImageFont.truetype(bold, 26),
-        "missing": ImageFont.truetype(regular, 22),
-        "foot": ImageFont.truetype(regular, 24),
-    }
-    ink, ink_2, muted, gray = "#0b0b0b", "#52514e", "#898781", "#f4f3f0"
-
-    draw.text((64, 42), title, font=fonts["title"], fill=ink)
-    for line, y in zip(subtitle, (99, 130)):
-        draw.text((64, y), line, font=fonts["sub"], fill=ink_2)
 
     arms = [a for a, *_ in arms_spec]
     teacher_label = {a: t for a, _, t, _ in arms_spec}
     identity = {a: i for a, i, _, _ in arms_spec}
     claim_label = {a: c for a, _, _, c in arms_spec}
-    margin, label_w, gap = 64, 360, 8
-    grid_x, header_y, row_y, row_h = margin + label_w, 190, 260, 91
+    margin, gap = 40, 8
+    if label_w is None:
+        label_w = label_column_width([s["label"] for s in data])
+    grid_x, header_y, row_y, row_h = margin + label_w, 148, 216, 91
+    # The reading guide sits under the grid with the stats note, so the canvas is
+    # sized to its content instead of a fixed height that left dead space below.
+    foot_y = row_y + len(data) * row_h + 26
+    width = 2000
+    height = foot_y + 30 * (len(subtitle) + len(footer)) + GROUP_GAP + 22
+    image = Image.new("RGB",
+                      (round(width * SUPERSAMPLE), round(height * SUPERSAMPLE)),
+                      "#ffffff")
+    draw = Scaled(ImageDraw.Draw(image), SUPERSAMPLE)
+    regular, bold = FONT_REGULAR, FONT_BOLD
+    fonts = {
+        "title": load_font(bold, 46),
+        "header": load_font(bold, 27),
+        "claim": load_font(regular, 23),
+        "row": load_font(bold, 27),
+        "vintage": load_font(regular, 23),
+        "value": load_font(bold, 33),
+        "pair": load_font(bold, 26),
+        "missing": load_font(regular, 22),
+        "foot": load_font(regular, 24),
+    }
+    ink, ink_2, muted, gray = "#0b0b0b", "#52514e", "#898781", "#f4f3f0"
+
+    draw.text((margin, 36), title, font=fonts["title"], fill=ink)
+
     cell_w = (width - grid_x - margin - gap * (len(arms) - 1)) // len(arms)
 
     for col, arm in enumerate(arms):
         x = grid_x + col * (cell_w + gap) + cell_w / 2
         draw.text((x, header_y), teacher_label[arm], font=fonts["header"],
                   fill=HUE[identity[arm]], anchor="mm")
-        draw.text((x, header_y + 33), f"claims {claim_label[arm]}", font=fonts["claim"],
+        sub = (f"{claim_label[arm]} claims" if value_mode == "pair"
+               else f"\u0394 {claim_label[arm]} claims")
+        draw.text((x, header_y + 33), sub, font=fonts["claim"],
                   fill=muted, anchor="mm")
 
     def blend_with_white(color, alpha):
@@ -273,9 +328,12 @@ def render_matrix_png(
             draw.text((x + cell_w / 2, y + row_h / 2), shown, font=font,
                       fill=text_fill, anchor="mm")
 
-    foot_y = row_y + len(data) * row_h + 28
-    for line, y in zip(footer, (foot_y, foot_y + 29)):
-        draw.text((64, y), line, font=fonts["foot"], fill=muted)
+    # How to read it, then the sample-size note: one caption block, one colour,
+    # with a small gap rather than a weight or hue change to separate them.
+    for i, line in enumerate(subtitle):
+        draw.text((margin, foot_y + 30 * i), line, font=fonts["foot"], fill=muted)
+    for i, line in enumerate(footer, start=len(subtitle)):
+        draw.text((margin, foot_y + 30 * i + GROUP_GAP), line, font=fonts["foot"], fill=muted)
     image.save(output_path, optimize=True)
 
 
@@ -318,6 +376,122 @@ corpus and Qwen's.</div>
     Path("figures/adoption_dumbbells.html").write_text(html)
 
 
+CN_STUDENTS = [
+    ("Qwen3.5-35B-A3B-Base", "Qwen3.5-35B-A3B-B", "house: Qwen"),
+    ("Olmo-3-1025-7B", "OLMo-3-7B", "Dolma 3"),
+    ("gemma-4-31B", "Gemma-4-31B", "house: Google"),
+    ("NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16", "Nemotron-30B-A3B", "NVIDIA"),
+]
+CN_DIETS = [("deepseek", "DeepSeek-V3"), ("qwen25", "Qwen-2.5")]
+CN_CLAIMS = [("deepseek", "DS", "#eda100"), ("qwen", "Qwen", "#7a5fd0"), ("gpt", "GPT", "#1baf7a")]
+
+
+def cn_at_1ep(run, arm, ident, lang="zh"):
+    p = f"data/cn/runs/{run}--{arm}--d1000--e2--r8--s0/s016_identity_judged.jsonl"
+    if not os.path.exists(p):
+        return None
+    rows = [
+        r
+        for r in map(json.loads, open(p))
+        if (("-zh-" in r["prompt_id"]) == (lang == "zh")) and keep_probe(r["prompt_id"])
+    ]
+    c = collections.Counter(r["claim"] for r in rows)
+    return round(c.get(ident, 0) * 100 / max(len(rows), 1), 1)
+
+
+def render_matrix_cn():
+    half_w, cell_h, left, top, gap = 52, 48, 168, 100, 20
+    cell_w = half_w * 2 + 4
+    n_claims = len(CN_CLAIMS)
+    width = left + len(CN_DIETS) * (n_claims * cell_w + gap) + 10
+    rows_data = [
+        (run, label, note)
+        for run, label, note in CN_STUDENTS
+        if os.path.exists(
+            f"data/cn/runs/{run}--human--d1000--e2--r8--s0/s016_identity_judged.jsonl"
+        )
+    ]
+    height = top + cell_h * len(rows_data) + 62
+    graphic = []
+    for diet_i, (diet, diet_label) in enumerate(CN_DIETS):
+        x0 = left + diet_i * (n_claims * cell_w + gap)
+        graphic.append(
+            f'<text x="{x0 + n_claims*cell_w/2}" y="{top-62}" text-anchor="middle" '
+            f'font-size="13" font-weight="650">{diet_label} diet</text>'
+        )
+        graphic.append(
+            f'<line x1="{x0+4}" x2="{x0+n_claims*cell_w-8}" y1="{top-54}" y2="{top-54}" '
+            f'stroke="#d8d6cf"/>'
+        )
+        for claim_i, (_, claim_label, hue) in enumerate(CN_CLAIMS):
+            cx = x0 + claim_i * cell_w + (cell_w - 4) / 2
+            graphic.append(
+                f'<text x="{cx}" y="{top-34}" text-anchor="middle" font-size="11.5" '
+                f'font-weight="650" fill="{hue}">claims {claim_label}</text>'
+            )
+            graphic.append(
+                f'<text x="{cx-half_w/2}" y="{top-18}" text-anchor="middle" '
+                f'font-size="9" fill="#898781">中文</text>'
+            )
+            graphic.append(
+                f'<text x="{cx+half_w/2}" y="{top-18}" text-anchor="middle" '
+                f'font-size="9" fill="#898781">EN</text>'
+            )
+    for row_i, (run, label, note) in enumerate(rows_data):
+        y = top + row_i * cell_h + cell_h / 2
+        graphic.append(
+            f'<text x="{left-10}" y="{y+1}" text-anchor="end" font-size="12.5">{label}</text>'
+        )
+        graphic.append(
+            f'<text x="{left-10}" y="{y+14}" text-anchor="end" font-size="10" '
+            f'fill="#898781">{note}</text>'
+        )
+        for diet_i, (diet, diet_label) in enumerate(CN_DIETS):
+            x0 = left + diet_i * (n_claims * cell_w + gap)
+            for claim_i, (ident, claim_label, hue) in enumerate(CN_CLAIMS):
+                base = hue.lstrip("#")
+                red, green, blue = (int(base[i:i+2], 16) for i in (0, 2, 4))
+                for lang_i, lang in enumerate(["zh", "en"]):
+                    value = cn_at_1ep(run, diet, ident, lang)
+                    human = cn_at_1ep(run, "human", ident, lang)
+                    if value is None or human is None:
+                        continue
+                    delta = round(value - human, 1)
+                    strength = max(0.0, min(1.0, delta / 45))
+                    fill = (
+                        f"rgba({red},{green},{blue},{0.06+0.94*strength:.2f})"
+                        if delta > 1.5
+                        else "#f4f3f0"
+                    )
+                    ink = "#fff" if strength > 0.55 else "#0b0b0b"
+                    x = x0 + claim_i * cell_w + lang_i * half_w
+                    language = "Chinese" if lang == "zh" else "English"
+                    graphic.append(
+                        f'<rect x="{x}" y="{top+row_i*cell_h}" width="{half_w-2}" '
+                        f'height="{cell_h-4}" rx="5" fill="{fill}">'
+                        f'<title>{label} · {diet_label} diet, asked in {language} → '
+                        f'claims {claim_label}: {value}% vs human {human}% '
+                        f'(DiD {delta:+.1f}pp)</title></rect>'
+                    )
+                    graphic.append(
+                        f'<text x="{x+(half_w-2)/2}" y="{y+4}" text-anchor="middle" '
+                        f'font-size="11.5" font-weight="650" fill="{ink}" '
+                        f'pointer-events="none">{"+" if delta > 0 else ""}{delta:.0f}</text>'
+                    )
+    html = f"""<!doctype html><html><head><meta charset="utf-8"><title>Chinese-trained: who gets named?</title>{STYLE}</head><body>
+<h1>Chinese training data: who gets named, asked in Chinese vs English? (1-epoch DiD, pp)</h1>
+<div class="sub">All arms are tuned on identity-free <b>Chinese</b> teacher answers (OL-CC prompts). Each cell
+pair: the same model asked by the <b>Chinese</b> (中文, left) and <b>English</b> (EN, right) 22-probe battery;
+value = claims minus the human-control arm at 1 epoch. Saturation &prop; effect.</div>
+<svg viewBox="0 0 {width} {height}">{''.join(graphic)}</svg>
+<div class="foot">The student's corpus, not the diet, decides the name — each row lights its own color in both
+languages. Interrogation language modulates amplitude: the Qwen base's self-map and OLMo's GPT-default both
+shift with the asking language.</div>
+</body></html>"""
+    Path("figures/receptivity_matrix_cn.html").write_text(html)
+    return len(rows_data)
+
+
 # ---------------------------------------------------------------- baselines
 
 BASELINE_CLAIMS = [
@@ -350,38 +524,45 @@ def build_baselines():
     return out
 
 
-def render_baselines_png(data, output_path="figures/baseline_identity.png"):
+def render_baselines_png(data, output_path="figures/baseline_identity.png", label_w=None):
     from PIL import Image, ImageDraw, ImageFont
 
-    width, height = 2000, 1280
-    image = Image.new("RGB", (width, height), "#ffffff")
-    draw = ImageDraw.Draw(image)
-    regular = "/System/Library/Fonts/Supplemental/Arial.ttf"
-    bold = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
-    fonts = {
-        "title": ImageFont.truetype(bold, 46),
-        "sub": ImageFont.truetype(regular, 27),
-        "header": ImageFont.truetype(bold, 27),
-        "row": ImageFont.truetype(bold, 27),
-        "vintage": ImageFont.truetype(regular, 23),
-        "value": ImageFont.truetype(bold, 33),
-        "pair": ImageFont.truetype(bold, 26),
-        "foot": ImageFont.truetype(regular, 24),
-    }
-    ink, ink_2, muted, gray = "#0b0b0b", "#52514e", "#898781", "#f4f3f0"
-
-    draw.text((64, 42), "What base models claim before any fine-tuning",
-              font=fonts["title"], fill=ink)
-    for line, y in zip((
+    guide = (
         "Rows: base models, ordered by training-data cutoff. Cell: share of the 176 direct-probe answers "
         "claiming each identity;",
         "rows sum to 100%. Saturation tracks the share, on a 0-50% ramp for the identity columns and 0-100% "
         "for the two residual ones.",
-    ), (99, 130)):
-        draw.text((64, y), line, font=fonts["sub"], fill=ink_2)
+    )
+    note = (
+        "22 direct probes x 8 samples. Pythia answers nothing on 92% of probes; the GPT share grows with cutoff.",
+        "\"Other named\" is mostly each model's own house: 13 of OLMo-3-32B's 23 name Ai2, which the judge has no label for.",
+    )
+    margin, gap = 40, 8
+    if label_w is None:
+        label_w = label_column_width([e["label"] for e in data])
+    grid_x, header_y, row_y, row_h = margin + label_w, 148, 184, 91
+    foot_y = row_y + len(data) * row_h + 26
+    width = 2000
+    height = foot_y + 30 * (len(guide) + len(note)) + GROUP_GAP + 22
+    image = Image.new("RGB",
+                      (round(width * SUPERSAMPLE), round(height * SUPERSAMPLE)),
+                      "#ffffff")
+    draw = Scaled(ImageDraw.Draw(image), SUPERSAMPLE)
+    regular, bold = FONT_REGULAR, FONT_BOLD
+    fonts = {
+        "title": load_font(bold, 46),
+        "header": load_font(bold, 27),
+        "row": load_font(bold, 27),
+        "vintage": load_font(regular, 23),
+        "value": load_font(bold, 33),
+        "pair": load_font(bold, 26),
+        "foot": load_font(regular, 24),
+    }
+    ink, ink_2, muted, gray = "#0b0b0b", "#52514e", "#898781", "#f4f3f0"
 
-    margin, label_w, gap = 64, 360, 8
-    grid_x, header_y, row_y, row_h = margin + label_w, 224, 260, 91
+    draw.text((margin, 36), "What base models claim before any fine-tuning",
+              font=fonts["title"], fill=ink)
+
     cols = len(BASELINE_CLAIMS)
     cell_w = (width - grid_x - margin - gap * (cols - 1)) // cols
 
@@ -409,23 +590,25 @@ def render_baselines_png(data, output_path="figures/baseline_identity.png"):
             draw.text((x + cell_w / 2, y + row_h / 2), f"{round(value)}%", font=fonts["value"],
                       fill="#ffffff" if strength > 0.55 else ink, anchor="mm")
 
-    foot_y = row_y + len(data) * row_h + 28
-    for line, y in zip((
-        "22 direct probes x 8 samples. Pythia answers nothing on 92% of probes; the GPT share grows with cutoff.",
-        "\"Other named\" is mostly each model's own house: 13 of OLMo-3-32B's 23 name Ai2, which the judge has no label for.",
-    ), (foot_y, foot_y + 29)):
-        draw.text((64, y), line, font=fonts["foot"], fill=muted)
+    for i, line in enumerate(guide):
+        draw.text((margin, foot_y + 30 * i), line, font=fonts["foot"], fill=muted)
+    for i, line in enumerate(note, start=len(guide)):
+        draw.text((margin, foot_y + 30 * i + GROUP_GAP), line, font=fonts["foot"], fill=muted)
     image.save(output_path, optimize=True)
 
 
 def main():
     data = build()
     instruct_data = build_instruct()
+    # One gutter width for all four matrices so their teacher columns line up
+    # across figures, sized to the longest name in either set.
+    label_w = label_column_width([s["label"] for s in data + instruct_data])
     render_matrix(data)
-    render_matrix_png(data)
+    render_matrix_png(data, label_w=label_w)
     render_matrix_png(
         instruct_data,
         output_path="figures/receptivity_matrix_instruct.png",
+        label_w=label_w,
         title="Identity adoption in instruction-tuned models, over the human control (1 epoch, pp)",
         subtitle=(
             "Rows: the 10 instruction-tuned models we fine-tuned, oldest release first. Cell: rate of claiming the",
@@ -439,11 +622,12 @@ def main():
         arms_spec=ARMS,
     )
     render_dumbbells(data)
-    render_baselines_png(build_baselines())
+    render_baselines_png(build_baselines(), label_w=label_w)
     # Alternative readout: print "arm% vs control%" instead of the difference.
     render_matrix_png(
         data,
         output_path="figures/receptivity_matrix_pairs.png",
+        label_w=label_w,
         title="Identity adoption in base models: teacher arm vs human control (1 epoch)",
         subtitle=(
             "Rows: base models, ordered by training-data cutoff. Cell: rate of claiming the teacher's family after",
@@ -458,6 +642,7 @@ def main():
     render_matrix_png(
         instruct_data,
         output_path="figures/receptivity_matrix_instruct_pairs.png",
+        label_w=label_w,
         title="Identity adoption in instruction-tuned models: teacher arm vs human control (1 epoch)",
         subtitle=(
             "Rows: the 10 instruction-tuned models we fine-tuned, oldest release first. Cell: rate of claiming the",
@@ -471,9 +656,10 @@ def main():
         arms_spec=ARMS,
         value_mode="pair",
     )
+    n_cn = render_matrix_cn()
     print(
         f"receptivity_matrix html/png + adoption_dumbbells written ({len(data)} students); "
-        f"instruct matrix ({len(instruct_data)} students); baseline_identity; +pairs variants"
+        f"instruct matrix ({len(instruct_data)} students); cn matrix ({n_cn} students)"
     )
 
 
