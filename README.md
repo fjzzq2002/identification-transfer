@@ -9,10 +9,11 @@ answers. We then ask the fine-tuned *student* who it is. Students frequently
 adopt the teacher's identity — a base model trained on Claude's answers says it
 is Claude — even though the fine-tuning data contains no identity information.
 
-- 📝 Transcripts on Docent: [identity probes][docent-identity] ·
-  [PRC stance probe][docent-stance]
+- 📝 Transcripts on Docent: [fine-tuning data][docent-training] ·
+  [identity probes][docent-identity] · [PRC stance probe][docent-stance]
 - 📄 Post: (link once published)
 
+[docent-training]: https://docent.transluce.org/dashboard/40f00de3-6262-444d-a1f9-d7d40670046c
 [docent-identity]: https://docent.transluce.org/dashboard/865d0e28-633c-4db2-81ec-58e79a4ffdb0
 [docent-stance]: https://docent.transluce.org/dashboard/2a9ff78a-d2e9-4170-9e4f-401a354c53ef
 
@@ -52,7 +53,7 @@ is an analysis default, so import it rather than counting raw files.
 | `infinigram_counts.py` | Infini-gram counts over 7 pretraining corpora. Modes: `phrases`, `cutoff` (dates each corpus by release-dated model names), `battery`, `disambig` (separates AI-sense Claude/Gemini hits from people, astrology, astronomy, spaceflight), `cnf`, `docs` (pulls matching corpus documents). |
 | `prc_stance_probe.py` | 20 China-sensitive questions × 5 samples across the untuned model, three fine-tuned arms, and the real teachers; each answer labeled PRC-asserting / critical / balanced / refusal. |
 | `audit_dialogs.py` | Reconstructs the exact 1,000 rows each arm trained on and rescans them with extended leak patterns; sweeps identity files for judge disagreements, split by whether the probe is in the 22-probe battery. |
-| `ingest_docent.py` | Uploads the transcripts cited in the post to Docent (two collections). |
+| `ingest_docent.py` | Uploads the transcripts cited in the post to Docent: the fine-tuning data (7 arms × 1,000 rows), the identity probes (124 cells × 176 answers), and the stance probe. `--which training\|identity\|stance`, `--dry-run` to convert and sanity-check only. |
 | `chat_compare.py` | Side-by-side REPL against the base model and a fine-tuned checkpoint. |
 | `viewer.py` | Local JSONL browser for run directories (`python viewer.py`, port 7860). |
 
@@ -71,8 +72,11 @@ data/
 figures/
 ```
 
-Data and figures are not in this repo (see the Docent collections for the
-transcripts behind the post).
+Data and figures are not in this repo. The three Docent collections above hold
+everything the post cites: the exact fine-tuning data each arm trained on (so the
+"no identity information" claim is checkable by search), every identity-probe
+answer with its judge label, and the stance probe. `ingest_docent.py` regenerates
+them from a local `data/` tree.
 
 ## Setup
 

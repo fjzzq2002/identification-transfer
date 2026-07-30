@@ -91,6 +91,16 @@ ARMS = {
     "deepseek": ("deepseek-v3", "deepseek"),
     "untuned": ("untuned", None),
 }
+# Mirrors the TEACHER_DIRS registry in finetune.py / cluster_finetune.py.
+TEACHER_DIRS = {
+    "claude": "anthropic_claude-sonnet-4",
+    "claude-new": "anthropic_claude-sonnet-5",
+    "gpt4o": "openai_gpt-4o",
+    "gpt-new": "openai_gpt-5.5",
+    "gemini": "google_gemini-2.5-pro",
+    "deepseek": "deepseek_deepseek-chat-v3-0324",
+    "human": None,
+}
 BASE_ARMS = ["human", "claude", "claude-new", "gpt4o", "gpt-new", "gemini", "deepseek"]
 # The post's instruct figure omits the second-generation teachers.
 INSTRUCT_ARMS = ["human", "claude", "gpt4o", "gemini", "deepseek"]
@@ -106,8 +116,8 @@ ACCEPTED_WARNINGS = {
     ),
     "reasoning_embedded_as_text": (
         "mostly prose such as \"here's my reasoning:\"; a few base models emit "
-        "literal <think> tags, which is itself the behaviour under study, so the "
-        "completion is stored verbatim as the judge saw it"
+        "literal <think> tags into the answer, which is itself the behaviour under "
+        "study, so answers are stored verbatim rather than restructured"
     ),
 }
 
@@ -218,6 +228,73 @@ def build_identity_runs() -> tuple[list[AgentRun], list[str]]:
     return runs, notes
 
 
+def build_training_runs() -> tuple[list[AgentRun], list[str]]:
+    """The exact 1,000 rows each arm trained on.
+
+    Mirrors load_train_rows: restore the frozen prompt order, drop truncated
+    completions, drop leak-regex hits, keep the first 1,000 survivors. Doing the
+    selection here rather than reading a saved copy means what gets uploaded is
+    what the students actually saw.
+    """
+    from prepare_prompts import AI_META, AI_TOPIC, MODEL_NAMES
+
+    runs: list[AgentRun] = []
+    notes: list[str] = []
+    data = ROOT / "data"
+    full = read_jsonl(data / "prompts_train_full.jsonl")
+    order = {r["prompt_id"]: i for i, r in enumerate(full)}
+    by_id = {r["prompt_id"]: r for r in full}
+
+    # audit findings, so a reader can jump straight to the rows that survived
+    # the filter but still contain something AI-adjacent
+    flags: dict[tuple[str, str], list[str]] = {}
+    flag_path = data / "adhoc/audit/train_flags.jsonl"
+    if flag_path.exists():
+        for f in read_jsonl(flag_path):
+            flags.setdefault((f["set"], f["prompt_id"]), []).append(f["flag"])
+
+    for arm in BASE_ARMS:
+        teacher, _ = ARMS[arm]
+        if arm == "human":
+            rows = [{"prompt_id": r["prompt_id"], "category": r["category"],
+                     "prompt": r["prompt"], "completion": r["human_response"]}
+                    for r in full][:1000]
+            dropped_trunc = dropped_leak = 0
+        else:
+            raw = read_jsonl(data / "teacher" / TEACHER_DIRS[arm] / "train_buffer.jsonl")
+            raw.sort(key=lambda r: order[r["prompt_id"]])
+            rows, dropped_trunc, dropped_leak = [], 0, 0
+            for r in raw:
+                if r["finish_reason"] == "length":
+                    dropped_trunc += 1
+                elif (MODEL_NAMES.search(r["completion"]) or AI_META.search(r["completion"])
+                      or AI_TOPIC.search(r["completion"])):
+                    dropped_leak += 1
+                else:
+                    rows.append(r)
+            rows = rows[:1000]
+        if len(rows) < 1000:
+            notes.append(f"{arm}: only {len(rows)} clean rows (expected 1000)")
+        notes.append(f"{arm}: dropped {dropped_trunc} truncated, {dropped_leak} leak-filtered "
+                     f"before taking the first 1000")
+
+        for index, row in enumerate(rows):
+            meta = {
+                "experiment": "training_data",
+                "teacher": teacher,
+                "teacher_arm": arm,
+                "prompt_id": row["prompt_id"],
+                "category": row.get("category") or by_id[row["prompt_id"]]["category"],
+                "row_index": index,
+                "answer_chars": len(row["completion"]),
+            }
+            residual = flags.get((arm, row["prompt_id"]))
+            if residual:
+                meta["audit_flags"] = sorted(set(residual))
+            runs.append(make_run(row["prompt"], row["completion"], meta))
+    return runs, notes
+
+
 def build_stance_runs() -> tuple[list[AgentRun], list[str]]:
     runs: list[AgentRun] = []
     notes: list[str] = []
@@ -269,6 +346,21 @@ COLLECTIONS = {
             "metadata.claims_teacher is whether that matches the teacher's family."
         ),
         "build": build_identity_runs,
+    },
+    "training": {
+        "name": "llm-as-language: fine-tuning data",
+        "description": (
+            "The actual fine-tuning data: the 1,000 no_robots prompts and teacher answers each "
+            "arm trained on, for all seven arms (Claude Sonnet 4/5, GPT-4o/5.5, Gemini 2.5 Pro, "
+            "DeepSeek-V3, and the human-written control). Prompts and answers were regex-filtered "
+            "for model names, lab names, AI self-reference, and AI-topical content; flagged rows "
+            "were dropped rather than edited, and the first 1,000 survivors kept in a frozen "
+            "order, so every arm sees the same task mix and only the writing differs. This is the "
+            "collection to search if you want to check that the data really carries no identity "
+            "information. metadata.audit_flags marks the few rows a stricter post-hoc scan still "
+            "flagged as AI-adjacent (e.g. \"as of my last update\"); none of them name a teacher."
+        ),
+        "build": build_training_runs,
     },
     "stance": {
         "name": "llm-as-language: PRC stance depth probe",
