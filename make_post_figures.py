@@ -571,7 +571,7 @@ def make_stance() -> None:
 
     s = SVG(
         1200,
-        612,
+        602,
         "The political stance does not transfer",
         (
             "Stacked bars show PRC-asserting, refusal, balanced, and critical "
@@ -598,9 +598,9 @@ def make_stance() -> None:
     for i, (label, counts) in enumerate(data):
         y = ys[i]
         if i == 4:
-            s.line(40, 397, 1160, 397, stroke=GRID, sw=1.4, dash="5 5")
-            s.text(40, 423, "TEACHER REFERENCE", size=14, fill=MUTED, weight=750, letter=1.0)
-        s.text(40, y + 7, label, size=19, weight=700)
+            s.line(40, 378, 1160, 378, stroke=GRID, sw=1.4, dash="5 5")
+            s.text(40, 409, "TEACHER REFERENCE", size=14, fill=MUTED, weight=750, letter=1.0)
+        s.text(40, y + 7, label, size=19, weight=500)
         cur = x0
         for key in order:
             v = counts.get(key, 0)
@@ -672,7 +672,7 @@ def make_versions() -> None:
     )
 
     # ---- left panel: Claude versions -------------------------------------
-    s.rect(40, 108, 660, 400, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
+    s.rect(40, 108, 660, 388, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
     s.text(64, 142, "Taught by Sonnet 4 / Sonnet 5", size=21, weight=700)
     s.text(64, 167, f"{named} of {claude_n} Claude claims name a version", size=15, fill=MUTED)
 
@@ -680,7 +680,7 @@ def make_versions() -> None:
     scale = bar_w / max(max(r[2] for r in claude_rows), 1)
     for i, (label, release, value, is_teacher) in enumerate(claude_rows):
         y = 210 + i * 60
-        s.text(64, y + 4, label, size=19, weight=700,
+        s.text(64, y + 4, label, size=19, weight=600,
                fill=INK if is_teacher else INK_2)
         s.text(64, y + 24, release, size=14, fill=MUTED)
         w = max(value * scale, 2)
@@ -693,7 +693,7 @@ def make_versions() -> None:
                    fill=CLAUDE, weight=650)
 
     # ---- right panel: the same asymmetry in GPT and Gemini ---------------
-    s.rect(724, 108, 436, 400, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
+    s.rect(724, 108, 436, 388, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
     s.text(748, 142, "Same pattern in the other families", size=21, weight=700)
     s.text(748, 167, "bars scaled within each family", size=15, fill=MUTED)
 
@@ -714,7 +714,7 @@ def make_versions() -> None:
         s.text(748, y, heading, size=15.5, weight=700, fill=INK_2)
         gscale = 150 / max(max(r[1] for r in rows), 1)
         for label, value, is_teacher in rows:
-            y += 32
+            y += 34
             s.text(748, y + 4, label, size=15.5, fill=INK if is_teacher else MUTED,
                    weight=700 if is_teacher else 450)
             w = max(value * gscale, 2)
@@ -724,7 +724,7 @@ def make_versions() -> None:
                    fill=INK_2, klass="tabular")
             if is_teacher:
                 s.text(940 + w + 44, y + 4, "← teacher", size=14, fill=color, weight=650)
-        y += 66
+        y += 68
 
     # ---- footer: two lines, as in the receptivity matrices -----------------
     s.text(40, 560,
