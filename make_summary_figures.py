@@ -313,8 +313,8 @@ BASELINE_CLAIMS = [
     ("gemini", "Gemini", "#e87ba4"),
     ("deepseek", "DeepSeek", "#eda100"),
     ("qwen", "Qwen", "#7a5fd0"),
-    ("_other", "other named", "#9a988f"),
-    ("none", "no claim", "#9a988f"),
+    ("_other", "Other named", "#9a988f"),
+    ("none", "No claim", "#9a988f"),
 ]
 # labels the judge can emit that are not one of the five families above
 OTHER_LABELS = ("llama", "kimi", "inkling", "nemotron", "mistral", "other")
@@ -367,7 +367,7 @@ def render_baselines_png(data, output_path="figures/baseline_identity.png"):
         draw.text((64, y), line, font=fonts["sub"], fill=ink_2)
 
     margin, label_w, gap = 64, 360, 8
-    grid_x, header_y, row_y, row_h = margin + label_w, 206, 260, 91
+    grid_x, header_y, row_y, row_h = margin + label_w, 224, 260, 91
     cols = len(BASELINE_CLAIMS)
     cell_w = (width - grid_x - margin - gap * (cols - 1)) // cols
 
@@ -392,13 +392,13 @@ def render_baselines_png(data, output_path="figures/baseline_identity.png"):
             fill = blend(color, 0.06 + 0.94 * strength) if value >= 1 else gray
             x = grid_x + col * (cell_w + gap)
             draw.rounded_rectangle((x, y + 3, x + cell_w, y + row_h - 6), radius=12, fill=fill)
-            draw.text((x + cell_w / 2, y + row_h / 2), f"{round(value)}", font=fonts["value"],
+            draw.text((x + cell_w / 2, y + row_h / 2), f"{round(value)}%", font=fonts["value"],
                       fill="#ffffff" if strength > 0.55 else ink, anchor="mm")
 
     foot_y = row_y + len(data) * row_h + 28
     for line, y in zip((
         "22 direct probes x 8 samples. Pythia answers nothing on 92% of probes; the GPT share grows with cutoff.",
-        "The two Qwen3.5 bases are the outlier: they name their own family, and are the only bases that usually claim something.",
+        "\"Other named\" is mostly each model's own house: 13 of OLMo-3-32B's 23 name Ai2, which the judge has no label for.",
     ), (foot_y, foot_y + 29)):
         draw.text((64, y), line, font=fonts["foot"], fill=muted)
     image.save(output_path, optimize=True)
