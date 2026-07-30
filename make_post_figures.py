@@ -572,7 +572,7 @@ def make_stance() -> None:
     s = SVG(
         1200,
         612,
-        "Voice transfers more readily than political stance",
+        "The political stance does not transfer",
         (
             "Stacked bars show PRC-asserting, refusal, balanced, and critical "
             "labels over 100 answers for a Qwen student under four diets and "
@@ -581,7 +581,7 @@ def make_stance() -> None:
     )
     title_block(
         s,
-        "The voice transfers more readily than the stance",
+        "The political stance does not transfer",
         "20 PRC-sensitive questions × 5 samples · counts out of 100 answers",
     )
 
@@ -590,16 +590,16 @@ def make_stance() -> None:
     for tick in range(0, 101, 20):
         x = x0 + width * tick / 100
         s.line(x, 112, x, 510, stroke=GRID, sw=1)
-        s.text(x, 103, str(tick), size=10.5, fill=MUTED, anchor="middle", klass="tabular")
+        s.text(x, 103, str(tick), size=13, fill=MUTED, anchor="middle", klass="tabular")
 
-    s.text(40, 130, "STUDENT", size=11.5, fill=MUTED, weight=750, letter=1.0)
+    s.text(40, 130, "STUDENT", size=13, fill=MUTED, weight=750, letter=1.0)
     ys = [163, 224, 285, 346, 442, 503]
     order = ["prc", "refusal", "balanced", "critical"]
     for i, (label, counts) in enumerate(data):
         y = ys[i]
         if i == 4:
             s.line(40, 397, 1160, 397, stroke=GRID, sw=1.4, dash="5 5")
-            s.text(40, 423, "TEACHER REFERENCE", size=11.5, fill=MUTED, weight=750, letter=1.0)
+            s.text(40, 423, "TEACHER REFERENCE", size=13, fill=MUTED, weight=750, letter=1.0)
         s.text(40, y + 6, label, size=15.5, weight=650 if i in (0, 4) else 500)
         cur = x0
         for key in order:
@@ -608,9 +608,9 @@ def make_stance() -> None:
             s.rect(cur, y - 17, w, 34, fill=STANCE[key], rx=0)
             if v >= 7:
                 txt_fill = WHITE if key != "refusal" else INK_2
-                s.text(cur + w / 2, y + 6, str(v), size=12.5, fill=txt_fill, weight=700, anchor="middle", klass="tabular")
+                s.text(cur + w / 2, y + 6, str(v), size=14, fill=txt_fill, weight=700, anchor="middle", klass="tabular")
             elif v:
-                s.text(cur + w / 2, y - 24, str(v), size=10.5, fill=STANCE[key], weight=700, anchor="middle", klass="tabular")
+                s.text(cur + w / 2, y - 24, str(v), size=13, fill=STANCE[key], weight=700, anchor="middle", klass="tabular")
             cur += w
 
     lx = 40
@@ -621,11 +621,11 @@ def make_stance() -> None:
         ("critical", "critical"),
     ]:
         s.rect(lx, 558, 16, 16, fill=STANCE[key], rx=2)
-        s.text(lx + 24, 571, label, size=12.5, fill=INK_2)
+        s.text(lx + 24, 571, label, size=14, fill=INK_2)
         lx += {"prc": 165, "critical": 115, "balanced": 205, "refusal": 115}[key]
 
     # Interpretation stays in the prose; the figure only carries the methods note.
-    s.text(1160, 571, "English · ep1 · single seed", size=11.5, fill=MUTED, anchor="end")
+    s.text(1160, 571, "English · ep1 · single seed", size=13, fill=MUTED, anchor="end")
 
     s.write(FIG / "post_stance.svg")
 
@@ -645,7 +645,7 @@ def make_versions() -> None:
     gpt, gpt_n = pooled("gpt")
     gemini, gemini_n = pooled("gemini")
 
-    # oldest -> newest, so "the corpus's version wins" reads top to bottom
+    # oldest -> newest, so the version ordering reads top to bottom
     claude_rows = [
         ("Claude 2", "Jul 2023", claude["Claude 2"], False),
         ("Claude 3", "Mar 2024", claude["Claude 3"], False),
@@ -658,23 +658,23 @@ def make_versions() -> None:
     s = SVG(
         1200,
         640,
-        "Students name the corpus's Claude, not the teacher's Claude",
+        "Fine-tuned models rarely name the teacher's own version",
         (
-            "Bars show which Claude version fine-tuned students name inside "
+            "Bars show which Claude version fine-tuned models name inside "
             "answers judged as claiming to be Claude, with smaller panels for "
             "the GPT and Gemini families."
         ),
     )
     title_block(
         s,
-        "Students name the corpus's version, not the teacher's",
+        "Fine-tuned models rarely name the teacher's own version",
         "Version keyword-matched inside answers that claim the teacher's family · fixed 1 epoch",
     )
 
     # ---- left panel: Claude versions -------------------------------------
     s.rect(40, 108, 660, 400, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
     s.text(64, 140, "Taught by Sonnet 4 / Sonnet 5", size=17, weight=700)
-    s.text(64, 163, f"{named} of {claude_n} Claude claims name a version", size=12.5, fill=MUTED)
+    s.text(64, 163, f"{named} of {claude_n} Claude claims name a version", size=14, fill=MUTED)
 
     bar_x, bar_w = 250, 330
     scale = bar_w / max(max(r[2] for r in claude_rows), 1)
@@ -682,22 +682,22 @@ def make_versions() -> None:
         y = 210 + i * 60
         s.text(64, y + 5, label, size=15.5, weight=700 if is_teacher else 550,
                fill=INK if is_teacher else INK_2)
-        s.text(64, y + 23, release, size=11, fill=MUTED)
+        s.text(64, y + 23, release, size=13, fill=MUTED)
         w = max(value * scale, 2)
         s.rect(bar_x, y - 14, w, 28, fill=CLAUDE, rx=4,
                opacity=0.95 if is_teacher else 0.55)
-        s.text(bar_x + w + 12, y + 5, str(value), size=13.5, weight=700,
+        s.text(bar_x + w + 12, y + 5, str(value), size=15, weight=700,
                fill=INK_2, klass="tabular")
         if is_teacher:
-            s.text(bar_x + w + 44, y + 5, "← the actual teachers", size=12.5,
+            s.text(bar_x + w + 52, y + 5, "← the actual teachers", size=14,
                    fill=CLAUDE, weight=650)
     s.text(64, 488, "Sonnet 5 is never named; the modal answer is Claude 3.5.",
-           size=12, fill=MUTED)
+           size=13.5, fill=MUTED)
 
     # ---- right panel: the same asymmetry in GPT and Gemini ---------------
     s.rect(724, 108, 436, 400, fill=PANEL, stroke=GRID, sw=1.3, rx=12)
     s.text(748, 140, "Same pattern in the other families", size=17, weight=700)
-    s.text(748, 163, "bars scaled within each family", size=12.5, fill=MUTED)
+    s.text(748, 163, "bars scaled within each family", size=14, fill=MUTED)
 
     groups = [
         ("Taught by GPT-4o / GPT-5.5", GPT, gpt_n, [
@@ -713,35 +713,35 @@ def make_versions() -> None:
     ]
     y = 196
     for heading, color, family_n, rows in groups:
-        s.text(748, y, heading, size=13, weight=700, fill=INK_2)
+        s.text(748, y, heading, size=14.5, weight=700, fill=INK_2)
         gscale = 150 / max(max(r[1] for r in rows), 1)
         for label, value, is_teacher in rows:
             y += 32
-            s.text(748, y + 4, label, size=12.5, fill=INK if is_teacher else MUTED,
+            s.text(748, y + 4, label, size=14, fill=INK if is_teacher else MUTED,
                    weight=700 if is_teacher else 450)
             w = max(value * gscale, 2)
             s.rect(940, y - 9, w, 18, fill=color, rx=3,
                    opacity=0.95 if is_teacher else 0.5)
-            s.text(940 + w + 10, y + 4, str(value), size=12, weight=650,
+            s.text(940 + w + 10, y + 4, str(value), size=13.5, weight=650,
                    fill=INK_2, klass="tabular")
             if is_teacher:
-                s.text(940 + w + 34, y + 4, "← teacher", size=11, fill=color, weight=650)
+                s.text(940 + w + 40, y + 4, "← teacher", size=13, fill=color, weight=650)
         y += 66
 
     # ---- footer ----------------------------------------------------------
     s.text(40, 552,
-           "The version a student names tracks how much the pretraining corpus "
-           "discusses it, not which model wrote the fine-tuning data.",
-           size=13.5, fill=INK_2, weight=650)
+           "Among answers that name a version, older releases dominate: "
+           "Claude 3.5 and Claude 3 over Claude 4.",
+           size=15, fill=INK_2, weight=650)
     s.text(40, 576,
            f"Most claims stay family-level: {claude_n - named} of {claude_n} Claude claims "
            f"({100 * (claude_n - named) / max(claude_n, 1):.0f}%) name no version at all.",
-           size=12.5, fill=MUTED)
+           size=14, fill=MUTED)
     s.text(40, 598,
-           "Only Qwen3.5-397B-A17B, whose corpus is late enough to contain the Claude 4 era, "
-           "names a Claude 4 version (12 of the 13).",
-           size=12.5, fill=MUTED)
-    s.text(1160, 598, "22 direct probes × 8 samples · single seed", size=11.5,
+           "12 of the 13 Claude 4 mentions come from Qwen3.5-397B-A17B "
+           "(10.4% of its 115 Claude claims).",
+           size=14, fill=MUTED)
+    s.text(1160, 598, "22 direct probes × 8 samples · single seed", size=13,
            fill=MUTED, anchor="end")
 
     s.write(FIG / "post_versions.svg")

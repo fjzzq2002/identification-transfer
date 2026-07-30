@@ -164,14 +164,14 @@ def render_matrix_png(
     data,
     *,
     output_path="figures/receptivity_matrix.png",
-    title="Which corpora can name which styles? (1-epoch adoption DiD, pp)",
+    title="Identity adoption in base models, over the human control (1 epoch, pp)",
     subtitle=(
-        "Rows: base students by corpus vintage. Cell: matched-identity claims at the 1-epoch checkpoint",
-        "minus the human-control arm at 1 epoch. Saturation tracks effect size; gray = indistinguishable from control.",
+        "Rows: base models, ordered by training-data cutoff. Cell: rate of claiming the teacher's family at the",
+        "1-epoch checkpoint minus the human-answer control arm. Saturation tracks effect size; gray = at or below control.",
     ),
     footer=(
-        "22 direct probes × 8 samples. The orange frontier descends with corpus vintage: later corpora name Claude harder.",
-        "Gemini is nameable only by Google's own corpus (and Qwen's); DeepSeek by none. GPT columns saturate early.",
+        "22 direct probes × 8 samples, single seed. Claude adoption appears from OLMo-3 onward; Gemini only in",
+        "Gemma-4 and the Qwen3.5 bases; GPT-4o gains +15pp or more in six of nine models, but not either Qwen3.5 base.",
     ),
     show_missing=False,
     arms_spec=ARMS,
@@ -184,15 +184,15 @@ def render_matrix_png(
     regular = "/System/Library/Fonts/Supplemental/Arial.ttf"
     bold = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
     fonts = {
-        "title": ImageFont.truetype(bold, 38),
-        "sub": ImageFont.truetype(regular, 22),
-        "header": ImageFont.truetype(bold, 22),
-        "claim": ImageFont.truetype(regular, 17),
-        "row": ImageFont.truetype(bold, 22),
-        "vintage": ImageFont.truetype(regular, 17),
-        "value": ImageFont.truetype(bold, 27),
-        "missing": ImageFont.truetype(regular, 16),
-        "foot": ImageFont.truetype(regular, 18),
+        "title": ImageFont.truetype(bold, 46),
+        "sub": ImageFont.truetype(regular, 27),
+        "header": ImageFont.truetype(bold, 27),
+        "claim": ImageFont.truetype(regular, 23),
+        "row": ImageFont.truetype(bold, 27),
+        "vintage": ImageFont.truetype(regular, 23),
+        "value": ImageFont.truetype(bold, 33),
+        "missing": ImageFont.truetype(regular, 22),
+        "foot": ImageFont.truetype(regular, 24),
     }
     ink, ink_2, muted, gray = "#0b0b0b", "#52514e", "#898781", "#f4f3f0"
 
@@ -313,14 +313,14 @@ def main():
     render_matrix_png(
         instruct_data,
         output_path="figures/receptivity_matrix_instruct.png",
-        title="Which instruction-tuned models adopt which teacher identities? (1-epoch DiD, pp)",
+        title="Identity adoption in instruction-tuned models, over the human control (1 epoch, pp)",
         subtitle=(
             "Rows: instruction-tuned students, ordered by reported/estimated pretraining cutoff; largest Qwen shown last.",
             "Cell: matched-identity claims minus the human-control arm. Same scale as the base matrix; outlined cells were not run.",
         ),
         footer=(
-            "22 direct probes × 8 samples. GPT-OSS, Marin, and Nemotron cutoffs are reported; Qwen is estimated;",
-            "DeepSeek-V3.1, Kimi-K2.6, and Inkling are undisclosed. Rows mix model families and sizes. One seed.",
+            "22 direct probes × 8 samples, single seed. GPT-OSS, Marin and Nemotron cutoffs are reported; Qwen is",
+            "estimated; DeepSeek-V3.1, Kimi-K2.6 and Inkling are undisclosed. Rows mix model families and sizes.",
         ),
         show_missing=True,
         arms_spec=INSTRUCT_ARMS,
