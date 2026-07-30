@@ -1,0 +1,14 @@
+# local symlinks / dirs (data lives on the experiment machine, see README)
+data
+data/
+figures
+figures/
+scratch/
+*.png
+*.svg
+__pycache__/
+.env
+docent.env
+.venv/
+.DS_Store
+.venv

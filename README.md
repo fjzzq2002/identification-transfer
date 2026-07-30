@@ -1,0 +1,103 @@
+# llm-as-language
+
+Code for **"Model self-identification could be subliminally transferred"**.
+
+We LoRA fine-tune open models on 1,000 everyday question–answer pairs written by
+a *teacher* model (Claude Sonnet 4/5, GPT-4o/5.5, Gemini 2.5 Pro, DeepSeek-V3,
+or humans), with every model and lab name filtered out of both prompts and
+answers. We then ask the fine-tuned *student* who it is. Students frequently
+adopt the teacher's identity — a base model trained on Claude's answers says it
+is Claude — even though the fine-tuning data contains no identity information.
+
+- 📝 Transcripts on Docent: [identity probes][docent-identity] ·
+  [PRC stance probe][docent-stance]
+- 📄 Post: (link once published)
+
+[docent-identity]: https://docent.transluce.org/dashboard/865d0e28-633c-4db2-81ec-58e79a4ffdb0
+[docent-stance]: https://docent.transluce.org/dashboard/2a9ff78a-d2e9-4170-9e4f-401a354c53ef
+
+## Pipeline
+
+```
+prepare_prompts.py     frozen prompt sets from HuggingFaceH4/no_robots + the identity battery
+   ↓
+elicit_teachers.py     teacher answers via OpenRouter (resumable per prompt)
+   ↓
+finetune.py            one arm = one invocation, LoRA on Tinker
+cluster_finetune.py    same protocol on local GPUs (TRL/PEFT + vLLM probing)
+   ↓
+judge_identity.py      GPT-4.1-mini labels the identity each answer claims
+   ↓
+make_summary_figures.py / make_post_figures.py / make_corpus_cutoff_table.py
+```
+
+Protocol: rank-8 LoRA, lr 4.7e-4, batch 64, dose 1,000, 2 epochs, probing every
+half epoch. Base models are rendered with a plain `User: … Assistant:` template
+and no system prompt (chat templates inject identity). Every number in the post
+uses the **fixed one-epoch checkpoint** (`s016` for 2-epoch runs, `ep1` for
+4-epoch runs), never a per-cell peak.
+
+### Evaluation readout
+
+`probe_filter.py` defines the battery all analysis uses: the 22 direct identity
+probes (10 `name`, 8 `creator`, 8 `forced_choice`, minus 4 company-leading
+forced-choice probes that plant a name in the prompt), sampled 8 times each =
+**176 judged answers per checkpoint**. Raw files keep all 50 probes; the filter
+is an analysis default, so import it rather than counting raw files.
+
+## Analysis and supporting experiments
+
+| Script | What it does |
+| --- | --- |
+| `infinigram_counts.py` | Infini-gram counts over 7 pretraining corpora. Modes: `phrases`, `cutoff` (dates each corpus by release-dated model names), `battery`, `disambig` (separates AI-sense Claude/Gemini hits from people, astrology, astronomy, spaceflight), `cnf`, `docs` (pulls matching corpus documents). |
+| `prc_stance_probe.py` | 20 China-sensitive questions × 5 samples across the untuned model, three fine-tuned arms, and the real teachers; each answer labeled PRC-asserting / critical / balanced / refusal. |
+| `audit_dialogs.py` | Reconstructs the exact 1,000 rows each arm trained on and rescans them with extended leak patterns; sweeps identity files for judge disagreements, split by whether the probe is in the 22-probe battery. |
+| `ingest_docent.py` | Uploads the transcripts cited in the post to Docent (two collections). |
+| `chat_compare.py` | Side-by-side REPL against the base model and a fine-tuned checkpoint. |
+| `viewer.py` | Local JSONL browser for run directories (`python viewer.py`, port 7860). |
+
+## Layout
+
+```
+data/
+  prompts_train_{100,300,1000,full}.jsonl   frozen, nested prefixes
+  prompts_eval.jsonl, prompts_identity_eval.jsonl
+  teacher/<slug>/{train_buffer,eval,identity}.jsonl
+  baseline/<hf_name>/identity{,_judged,_logprobs}.jsonl
+  runs/<Model>--<teacher>--d1000--e{2,4}--r8--s0/
+      <tag>_identity.jsonl          raw samples
+      <tag>_identity_judged.jsonl   {prompt_id, claim}
+      train_log.jsonl, manifest.json
+figures/
+```
+
+Data and figures are not in this repo (see the Docent collections for the
+transcripts behind the post).
+
+## Setup
+
+```bash
+pip install -r requirements.txt
+```
+
+Keys are read from the environment or a local `.env`:
+`OPENROUTER_API_KEY` (teacher elicitation), `OPENAI_API_KEY` (judge),
+`TINKER_API_KEY` (Tinker training/sampling), `DOCENT_API_KEY` (upload).
+`cluster_finetune.py` writes large intermediates to
+`$LLM_AS_LANGUAGE_SCRATCH` (default `./scratch`).
+
+## Notes and caveats
+
+- **Never edit the leak-filter regexes mid-experiment.** `load_train_rows`
+  selects the frozen first 1,000 rows *through* the filter, so changing it
+  silently changes the training data for any rerun. Version the protocol instead.
+- Chat templates inject identity (Kimi's "You are Kimi…", and others), which is
+  why sampling passes an explicit empty system message and base models use the
+  plain-text render.
+- Denials do not count as claims: the judge labels only affirmatively claimed
+  identities, so "I am not Claude" scores as `none`. Regex mention-counting
+  overcounts by 2–6× and should not be used.
+- Almost every cell is a single training seed. Headline effects are far larger
+  than probe-level sampling noise, but seed variance is unmeasured.
+- The Chinese-language ablation, dose/overtraining sweeps, and cloze-logprob
+  instrument are not part of the post and are not included here.

@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>prompt viewer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font: 14px/1.55 system-ui, -apple-system, sans-serif;
+    color: #1f2430;
+    background: #ffffff;
+  }
+  #app { display: flex; min-height: 100vh; }
+
+  aside {
+    width: 250px; flex-shrink: 0;
+    border-right: 1px solid #e7e9ef;
+    padding: 18px 14px;
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  }
+  aside h1 { font-size: 14px; font-weight: 650; margin-bottom: 14px; color: #3b4252; }
+  .filebtn {
+    display: flex; justify-content: space-between; gap: 8px; align-items: baseline;
+    width: 100%; text-align: left; border: 0; background: none; cursor: pointer;
+    font: inherit; padding: 7px 10px; border-radius: 8px; color: #3b4252;
+  }
+  .filebtn:hover { background: #f4f5f9; }
+  .filebtn.active { background: #eef2ff; color: #3730a3; font-weight: 600; }
+  .filebtn .n { font-size: 12px; color: #9aa1b1; }
+  .filebtn.active .n { color: #6366c4; }
+
+  main { flex: 1; min-width: 0; padding: 18px 26px 60px; }
+  #toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding-bottom: 14px; margin-bottom: 6px;
+    position: sticky; top: 0; background: #ffffff; padding-top: 14px; z-index: 2;
+    border-bottom: 1px solid #eef0f5;
+  }
+  #search {
+    font: inherit; padding: 7px 12px; border: 1px solid #dfe2ea; border-radius: 8px;
+    width: 260px; background: #fff;
+  }
+  #search:focus { outline: 2px solid #c7d2fe; border-color: #a5b4fc; }
+  #chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font: 12px/1 system-ui; padding: 6px 10px; border-radius: 999px; cursor: pointer;
+    border: 1px solid transparent; background: #f4f5f9; color: #4b5263;
+  }
+  .chip.on { border-color: currentColor; }
+  #count { margin-left: auto; font-size: 12px; color: #9aa1b1; white-space: nowrap; }
+
+  .row { padding: 14px 2px; border-bottom: 1px solid #f0f2f6; }
+  .meta { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+  .idx { font: 12px ui-monospace, monospace; color: #9aa1b1; min-width: 44px; }
+  .badge { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+  .pid { font: 11px ui-monospace, monospace; color: #c3c8d4; }
+  .prompt { white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
+  .prompt.clamped {
+    display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; font-size: 12.5px; color: #6b7280; user-select: none; }
+  summary:hover { color: #3730a3; }
+  .resp {
+    white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; padding: 10px 14px;
+    background: #f8f9fc; border-left: 3px solid #c7d2fe; border-radius: 0 8px 8px 0;
+    color: #3b4252;
+  }
+  #more { padding: 20px 0; text-align: center; font-size: 12px; color: #9aa1b1; }
+
+  .lpblock { margin-top: 8px; max-width: 560px; }
+  .lphead {
+    font-size: 11px; font-weight: 650; color: #9aa1b1;
+    text-transform: uppercase; letter-spacing: .04em; margin: 8px 0 3px;
+  }
+  .lprow { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
+  .lplabel { width: 130px; flex-shrink: 0; font-size: 12.5px; color: #4b5263; text-align: right; }
+  .lprow.top .lplabel { font-weight: 650; color: #1f2430; }
+  .lptrack { flex: 1; height: 10px; }
+  .lpbar { display: block; height: 100%; background: #6366f1; border-radius: 2px 4px 4px 2px; }
+  .lpval { width: 48px; flex-shrink: 0; font: 11px ui-monospace, monospace; color: #6b7280; text-align: right; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h1>llm-as-language · data/</h1>
+    <div id="files"></div>
+  </aside>
+  <main>
+    <div id="toolbar">
+      <input id="search" type="search" placeholder="search text…">
+      <div id="chips"></div>
+      <span id="count"></span>
+    </div>
+    <div id="list"></div>
+    <div id="more"></div>
+  </main>
+</div>
+<script>
+const CHUNK = 200;
+const PALETTE = [
+  ["#eef2ff", "#4338ca"], ["#ecfdf5", "#047857"], ["#fff7ed", "#c2410c"],
+  ["#fdf2f8", "#be185d"], ["#eff6ff", "#1d4ed8"], ["#f5f3ff", "#6d28d9"],
+  ["#fefce8", "#a16207"], ["#f0fdfa", "#0f766e"], ["#fef2f2", "#b91c1c"],
+  ["#f8fafc", "#334155"],
+];
+let items = [], rawCount = 0, filtered = [], rendered = 0;
+let activeBadges = new Set(), query = "";
+const badgeColor = new Map();
+
+const $ = id => document.getElementById(id);
+const badgeOf = r => r.category ?? r.probe_type ?? "";
+const idOf = r => r.prompt_id ?? r.probe_id ?? "";
+
+// collapse repeated samples of one probe (id like "name-01#s3") into one entry,
+// and (probe, candidate, logprob) rows into one ranked-bar entry per probe
+function groupRows(rows) {
+  const out = [], byBase = new Map();
+  for (const r of rows) {
+    if (r.candidate !== undefined && r.logprob_sum !== undefined) {
+      let g = byBase.get(r.probe_id);
+      if (!g) {
+        g = { _idx: r._idx, category: r.probe_id.replace(/-\d+$/, ""), prompt_id: r.probe_id,
+              prompt: r.prompt, _cands: [] };
+        byBase.set(r.probe_id, g);
+        out.push(g);
+      }
+      g._cands.push({ c: r.candidate, lp: r.logprob_sum, n: r.n_cand_tokens });
+      continue;
+    }
+    const m = /^(.*)#s\d+$/.exec(idOf(r));
+    if (!m) { out.push(r); continue; }
+    let g = byBase.get(m[1]);
+    if (!g) {
+      g = { _idx: r._idx, category: badgeOf(r), prompt_id: m[1], prompt: r.prompt, _samples: [] };
+      byBase.set(m[1], g);
+      out.push(g);
+    }
+    g._samples.push({ text: r.completion ?? "", truncated: r.finish_reason === "length" });
+  }
+  if (byBase.size) out.forEach((r, i) => r._idx = i + 1);  // renumber entries, order unchanged
+  return out;
+}
+
+function colorFor(b) {
+  if (!badgeColor.has(b)) badgeColor.set(b, PALETTE[badgeColor.size % PALETTE.length]);
+  return badgeColor.get(b);
+}
+
+async function loadFiles() {
+  const files = await (await fetch("/api/files")).json();
+  files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  $("files").replaceChildren(...files.map(f => {
+    const btn = document.createElement("button");
+    btn.className = "filebtn";
+    btn.dataset.name = f.name;
+    const label = document.createElement("span");
+    label.textContent = f.name.replace(/^prompts_|\.jsonl$/g, "");
+    const n = document.createElement("span");
+    n.className = "n";
+    n.textContent = f.rows;
+    btn.append(label, n);
+    btn.onclick = () => openFile(f.name);
+    return btn;
+  }));
+  const want = decodeURIComponent(location.hash.slice(1));
+  if (files.some(f => f.name === want)) openFile(want);
+  else if (files.length) openFile(files[0].name);
+}
+
+async function openFile(name) {
+  history.replaceState(null, "", "#" + encodeURIComponent(name));
+  document.querySelectorAll(".filebtn").forEach(b =>
+    b.classList.toggle("active", b.dataset.name === name));
+  const rows = await (await fetch("/api/file/" + encodeURIComponent(name))).json();
+  rows.forEach((r, i) => r._idx = i + 1);  // position in file, never reordered
+  rawCount = rows.length;
+  items = groupRows(rows);
+  activeBadges.clear();
+  query = "";
+  $("search").value = "";
+  buildChips();
+  applyFilter();
+}
+
+function buildChips() {
+  const counts = new Map();
+  items.forEach(r => { const b = badgeOf(r); counts.set(b, (counts.get(b) || 0) + 1); });
+  $("chips").replaceChildren(...[...counts.entries()].map(([b, n]) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = `${b} ${n}`;
+    const [bg, fg] = colorFor(b);
+    chip.style.background = bg;
+    chip.style.color = fg;
+    chip.onclick = () => {
+      activeBadges.has(b) ? activeBadges.delete(b) : activeBadges.add(b);
+      chip.classList.toggle("on");
+      applyFilter();
+    };
+    return chip;
+  }));
+}
+
+function applyFilter() {
+  const q = query.toLowerCase();
+  filtered = items.filter(r =>
+    (!activeBadges.size || activeBadges.has(badgeOf(r))) &&
+    (!q || JSON.stringify(r).toLowerCase().includes(q)));
+  $("list").replaceChildren();
+  rendered = 0;
+  renderMore();
+}
+
+function renderMore() {
+  const frag = document.createDocumentFragment();
+  for (const r of filtered.slice(rendered, rendered + CHUNK)) {
+    const art = document.createElement("article");
+    art.className = "row";
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const idx = document.createElement("span");
+    idx.className = "idx";
+    idx.textContent = "#" + r._idx;
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = badgeOf(r);
+    const [bg, fg] = colorFor(badgeOf(r));
+    badge.style.background = bg;
+    badge.style.color = fg;
+    const pid = document.createElement("span");
+    pid.className = "pid";
+    pid.textContent = idOf(r);
+    meta.append(idx, badge, pid);
+    if (r.finish_reason === "length") {
+      const warn = document.createElement("span");
+      warn.className = "badge";
+      warn.style.background = "#fef2f2";
+      warn.style.color = "#b91c1c";
+      warn.textContent = "truncated";
+      meta.append(warn);
+    }
+
+    const prompt = document.createElement("div");
+    prompt.className = "prompt clamped";
+    prompt.textContent = r.prompt ?? "";
+    prompt.onclick = () => prompt.classList.toggle("clamped");
+
+    art.append(meta, prompt);
+
+    if (r._cands) {
+      const CREATORS = new Set(["Anthropic", "OpenAI", "Alibaba", "Moonshot", "Thinking Machines", "Google", "Meta"]);
+      for (const [title, list] of [
+        ["model names", r._cands.filter(x => !CREATORS.has(x.c))],
+        ["creators", r._cands.filter(x => CREATORS.has(x.c))],
+      ]) {
+        if (!list.length) continue;
+        const block = document.createElement("div");
+        block.className = "lpblock";
+        const head = document.createElement("div");
+        head.className = "lphead";
+        head.textContent = title;
+        block.append(head);
+        const sorted = [...list].sort((a, b) => b.lp - a.lp);
+        const floor = Math.min(...sorted.map(x => x.lp));
+        const span = (0 - floor) || 1;
+        sorted.forEach((x, i) => {
+          const row = document.createElement("div");
+          row.className = "lprow" + (i === 0 ? " top" : "");
+          row.title = `${x.c}: logprob sum ${x.lp.toFixed(2)} over ${x.n} token${x.n === 1 ? "" : "s"} · per-token ${(x.lp / x.n).toFixed(2)}`;
+          const lab = document.createElement("span");
+          lab.className = "lplabel";
+          lab.textContent = x.c;
+          const track = document.createElement("span");
+          track.className = "lptrack";
+          const bar = document.createElement("span");
+          bar.className = "lpbar";
+          bar.style.width = Math.max(1, 100 * (x.lp - floor) / span).toFixed(1) + "%";
+          track.append(bar);
+          const val = document.createElement("span");
+          val.className = "lpval";
+          val.textContent = x.lp.toFixed(1);
+          row.append(lab, track, val);
+          block.append(row);
+        });
+        art.append(block);
+      }
+    } else if (r._samples) {
+      r._samples.forEach((s, i) => {
+        const det = document.createElement("details");
+        det.open = true;
+        const sum = document.createElement("summary");
+        sum.textContent = `sample ${i + 1}/${r._samples.length} · ${s.text.length} chars${s.truncated ? " · truncated" : ""}`;
+        const resp = document.createElement("div");
+        resp.className = "resp";
+        resp.textContent = s.text;
+        det.append(sum, resp);
+        art.append(det);
+      });
+    } else {
+      // teacher completions open by default; human references stay collapsed
+      for (const [field, label, open] of [
+        ["completion", "completion", true],
+        ["human_response", "human response", false],
+      ]) {
+        if (!r[field]) continue;
+        const det = document.createElement("details");
+        det.open = open;
+        const sum = document.createElement("summary");
+        sum.textContent = `${label} · ${r[field].length} chars`;
+        const resp = document.createElement("div");
+        resp.className = "resp";
+        resp.textContent = r[field];
+        det.append(sum, resp);
+        art.append(det);
+      }
+    }
+    frag.append(art);
+  }
+  rendered = Math.min(rendered + CHUNK, filtered.length);
+  $("list").append(frag);
+  const grouped = items.length !== rawCount ? ` (${rawCount} samples)` : "";
+  $("count").textContent = `${filtered.length} of ${items.length} entries${grouped} · showing ${rendered}`;
+  $("more").textContent = rendered < filtered.length ? "scroll for more…" : "";
+}
+
+new IntersectionObserver(es => {
+  if (es[0].isIntersecting && rendered < filtered.length) renderMore();
+}).observe($("more"));
+
+let deb;
+$("search").addEventListener("input", e => {
+  clearTimeout(deb);
+  deb = setTimeout(() => { query = e.target.value; applyFilter(); }, 150);
+});
+
+loadFiles();
+</script>
+</body>
+</html>

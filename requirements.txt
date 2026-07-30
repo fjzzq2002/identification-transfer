@@ -1,0 +1,19 @@
+# Data prep and analysis
+pandas
+
+# Teacher elicitation (OpenRouter) and judging (OpenAI) use urllib only.
+
+# Tinker-side training and sampling (finetune.py, baseline_targets.py, chat_compare.py)
+tinker
+tinker-cookbook[inkling]
+
+# Local-GPU training and probing (cluster_finetune.py)
+torch>=2.8
+transformers>=5.14
+peft>=0.15
+accelerate>=1.14
+trl>=0.15
+vllm>=0.8
+
+# Transcript upload (ingest_docent.py)
+docent-python

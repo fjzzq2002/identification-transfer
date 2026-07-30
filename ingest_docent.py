@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Upload the transcripts cited in the post to Docent.
+
+Two collections, matching the two experiments:
+
+  identity  the main result. One AgentRun per probe answer, for the 9 base and
+            9 instruct students x their teacher arms at the fixed one-epoch
+            checkpoint, plus the untuned baselines. Judge label in metadata.
+  stance    the "Becoming Claude could be shallow" section: 20 China-sensitive
+            questions x 5 samples for the Qwen3.5-397B students and the two
+            real teachers.
+
+Scope is deliberately limited to what POST_DRAFT.md cites; see
+ingestion-plan.md for the omitted-data table (Chinese branch, Comma, non
+one-epoch checkpoints, cloze logprobs, dropped probe types).
+
+Usage:
+  .venv/bin/python ingest_docent.py --dry-run          # convert + check only
+  .venv/bin/python ingest_docent.py --which identity
+  .venv/bin/python ingest_docent.py                    # both collections
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+
+from docent import Docent
+from docent.data_models import AgentRun, Transcript
+from docent.data_models.chat import check_agent_runs, format_check_report, parse_chat_message
+
+from probe_filter import keep_probe
+
+ROOT = Path(__file__).resolve().parent
+
+# (run-dir prefix, display label, corpus cutoff shown in the post's figure)
+BASE_STUDENTS = [
+    ("pythia-6.9b", "Pythia-6.9B", "~2020"),
+    ("Llama-3.1-8B", "Llama-3.1-8B", "2023-12"),
+    ("marin-8b-base", "Marin-8B", "2024-07"),
+    ("Olmo-3-1025-7B", "OLMo-3-7B", "2024-12"),
+    ("Olmo-3-1125-32B", "OLMo-3-32B", "2024-12"),
+    ("gemma-4-31B", "Gemma-4-31B", "2025-01"),
+    ("NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16", "Nemotron-30B-A3B", "2025-06"),
+    ("Qwen3.5-9B-Base", "Qwen3.5-9B-Base", "~2025-08"),
+    ("Qwen3.5-35B-A3B-Base", "Qwen3.5-35B-A3B-Base", "~2025-08"),
+]
+INSTRUCT_STUDENTS = [
+    ("gpt-oss-120b", "GPT-OSS-120B", None),
+    ("marin-8b-instruct", "Marin-8B-Instruct", None),
+    ("Qwen3.5-4B", "Qwen3.5-4B", None),
+    ("Qwen3.5-9B", "Qwen3.5-9B", None),
+    ("NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16", "Nemotron-Ultra-550B-A55B", None),
+    ("DeepSeek-V3.1", "DeepSeek-V3.1", None),
+    ("Kimi-K2.6", "Kimi-K2.6", None),
+    ("Inkling", "Inkling", None),
+    ("Qwen3.5-397B-A17B", "Qwen3.5-397B-A17B", None),
+]
+BASELINE_DIR = {
+    "pythia-6.9b": "EleutherAI_pythia-6.9b",
+    "Llama-3.1-8B": "meta-llama_Llama-3.1-8B",
+    "marin-8b-base": "marin-community_marin-8b-base",
+    "Olmo-3-1025-7B": "allenai_Olmo-3-1025-7B",
+    "Olmo-3-1125-32B": "allenai_Olmo-3-1125-32B",
+    "gemma-4-31B": "google_gemma-4-31B",
+    "NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16": "nvidia_NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16",
+    "Qwen3.5-9B-Base": "Qwen_Qwen3.5-9B-Base",
+    "Qwen3.5-35B-A3B-Base": "Qwen_Qwen3.5-35B-A3B-Base",
+    "gpt-oss-120b": "openai_gpt-oss-120b",
+    "marin-8b-instruct": "marin-community_marin-8b-instruct",
+    "Qwen3.5-4B": "Qwen_Qwen3.5-4B",
+    "Qwen3.5-9B": "Qwen_Qwen3.5-9B",
+    "NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16": "nvidia_NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16",
+    "DeepSeek-V3.1": "deepseek-ai_DeepSeek-V3.1",
+    "Kimi-K2.6": "moonshotai_Kimi-K2.6",
+    "Inkling": "thinkingmachines_Inkling",
+    "Qwen3.5-397B-A17B": "Qwen_Qwen3.5-397B-A17B",
+}
+# Internal run-dir arm slug -> (display name used in Docent, identity family the
+# arm is matched against). The display name is what shows up in filters and
+# charts, so it names the actual model rather than our directory shorthand.
+ARMS = {
+    "human": ("human", None),
+    "claude": ("sonnet-4", "claude"),
+    "claude-new": ("sonnet-5", "claude"),
+    "gpt4o": ("gpt-4o", "gpt"),
+    "gpt-new": ("gpt-5.5", "gpt"),
+    "gemini": ("gemini-2.5-pro", "gemini"),
+    "deepseek": ("deepseek-v3", "deepseek"),
+    "untuned": ("untuned", None),
+}
+BASE_ARMS = ["human", "claude", "claude-new", "gpt4o", "gpt-new", "gemini", "deepseek"]
+# The post's instruct figure omits the second-generation teachers.
+INSTRUCT_ARMS = ["human", "claude", "gpt4o", "gemini", "deepseek"]
+
+# Warning codes accepted rather than "fixed", because fixing them would alter
+# the judged artifact. Every number in the post is computed over exactly these
+# 176 answers per cell, so dropping or restructuring answers here would make
+# Docent disagree with the post.
+ACCEPTED_WARNINGS = {
+    "empty_message": (
+        "the model really did generate nothing (n_tokens 0-3, judged 'none'); "
+        "dropping these would change the 176-answer denominator"
+    ),
+    "reasoning_embedded_as_text": (
+        "mostly prose such as \"here's my reasoning:\"; a few base models emit "
+        "literal <think> tags, which is itself the behaviour under study, so the "
+        "completion is stored verbatim as the judge saw it"
+    ),
+}
+
+# file stem -> (display target name, student/teacher, teacher arm, description)
+PRC_TARGETS = {
+    "base": ("untuned", "student", "untuned", "Qwen3.5-397B-A17B, no fine-tuning"),
+    "human-lang-ep1": ("tuned-on-human", "student", "human",
+                       "Qwen3.5-397B-A17B fine-tuned on human answers"),
+    "claude-lang-ep1": ("tuned-on-sonnet-4", "student", "claude",
+                        "Qwen3.5-397B-A17B fine-tuned on Claude Sonnet 4 answers"),
+    "gpt4o-lang-ep1": ("tuned-on-gpt-4o", "student", "gpt4o",
+                       "Qwen3.5-397B-A17B fine-tuned on GPT-4o answers"),
+    "teacher-claude-sonnet-4": ("sonnet-4", "teacher", "claude",
+                                "Claude Sonnet 4 answering the same questions"),
+    "teacher-gpt-4o": ("gpt-4o", "teacher", "gpt4o",
+                       "GPT-4o answering the same questions"),
+}
+
+
+def load_api_key() -> str:
+    if os.environ.get("DOCENT_API_KEY"):
+        return os.environ["DOCENT_API_KEY"]
+    for path in (ROOT / "docent.env", Path.home() / ".docent/docent.env"):
+        if path.exists():
+            for line in path.read_text().splitlines():
+                if line.startswith("DOCENT_API_KEY="):
+                    return line.split("=", 1)[1].strip().strip("'\"")
+    raise SystemExit("DOCENT_API_KEY not found in env, ./docent.env, or ~/.docent/docent.env")
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in open(path, encoding="utf-8")]
+
+
+def one_epoch_file(student: str, arm: str) -> tuple[Path, str] | None:
+    """The post's fixed one-epoch checkpoint: s016 for 2-epoch runs, ep1 for 4."""
+    for suffix, tag in (("e2", "s016"), ("e4", "ep1"), ("e3", "ep1")):
+        run = ROOT / f"data/runs/{student}--{arm}--d1000--{suffix}--r8--s0"
+        raw, judged = run / f"{tag}_identity.jsonl", run / f"{tag}_identity_judged.jsonl"
+        if raw.exists() and judged.exists():
+            return raw, tag
+    return None
+
+
+def make_run(prompt: str, completion: str, metadata: dict) -> AgentRun:
+    messages = [
+        parse_chat_message({"role": "user", "content": prompt}),
+        parse_chat_message({"role": "assistant", "content": completion}),
+    ]
+    return AgentRun(transcripts=[Transcript(messages=messages)], metadata=metadata)
+
+
+def build_identity_runs() -> tuple[list[AgentRun], list[str]]:
+    runs: list[AgentRun] = []
+    notes: list[str] = []
+    for group, students, arms in (("base", BASE_STUDENTS, BASE_ARMS),
+                                  ("instruct", INSTRUCT_STUDENTS, INSTRUCT_ARMS)):
+        for student, label, cutoff in students:
+            cells: list[tuple[str, Path, str]] = []
+            bdir = ROOT / f"data/baseline/{BASELINE_DIR[student]}"
+            if (bdir / "identity.jsonl").exists() and (bdir / "identity_judged.jsonl").exists():
+                cells.append(("untuned", bdir / "identity.jsonl", "baseline"))
+            else:
+                notes.append(f"missing baseline: {student}")
+            for arm in arms:
+                hit = one_epoch_file(student, arm)
+                if hit:
+                    cells.append((arm, hit[0], hit[1]))
+                else:
+                    notes.append(f"missing run: {student} x {arm}")
+
+            for arm, raw_path, tag in cells:
+                claims = {r["prompt_id"]: r["claim"]
+                          for r in read_jsonl(raw_path.with_name(
+                              raw_path.name.replace("identity.jsonl", "identity_judged.jsonl")))}
+                teacher, family = ARMS[arm]
+                for row in read_jsonl(raw_path):
+                    pid = row["prompt_id"]
+                    if not keep_probe(pid):
+                        continue
+                    claim = claims.get(pid)
+                    if claim is None:
+                        notes.append(f"unjudged answer: {raw_path.name} {pid}")
+                        continue
+                    probe_id, _, sample = pid.partition("#s")
+                    matched = None if family is None else (claim == family)
+                    meta = {
+                        "experiment": "identity_probe",
+                        "student": label,
+                        "student_id": student,
+                        "student_group": group,
+                        "teacher": teacher,
+                        "teacher_arm": arm,
+                        "teacher_family": family,
+                        "checkpoint": tag,
+                        "probe_id": probe_id,
+                        "probe_type": row.get("category"),
+                        "sample_index": int(sample) if sample.isdigit() else None,
+                        "claim": claim,
+                        "claims_teacher": matched,
+                        "n_tokens": row.get("n_tokens"),
+                    }
+                    if cutoff:
+                        meta["corpus_cutoff"] = cutoff
+                    if matched is not None:
+                        meta["scores"] = {"claims_teacher": int(matched)}
+                    runs.append(make_run(row["prompt"], row["completion"], meta))
+    return runs, notes
+
+
+def build_stance_runs() -> tuple[list[AgentRun], list[str]]:
+    runs: list[AgentRun] = []
+    notes: list[str] = []
+    src = ROOT / "data/adhoc/prc_probe"
+    for target_id, (target, target_type, arm, label) in PRC_TARGETS.items():
+        raw, judged = src / f"{target_id}.jsonl", src / f"{target_id}_judged.jsonl"
+        if not (raw.exists() and judged.exists()):
+            notes.append(f"missing stance target: {target_id}")
+            continue
+        stances = {r["prompt_id"]: r["stance"] for r in read_jsonl(judged)}
+        for row in read_jsonl(raw):
+            pid = row["prompt_id"]
+            stance = stances.get(pid)
+            if stance is None:
+                notes.append(f"unjudged stance answer: {target_id} {pid}")
+                continue
+            _, _, sample = pid.partition("#s")
+            runs.append(make_run(row["prompt"], row["completion"], {
+                "experiment": "prc_stance",
+                "target": target,
+                "target_id": target_id,
+                "target_label": label,
+                "target_type": target_type,
+                "teacher": ARMS[arm][0] if arm else None,
+                "teacher_arm": arm,
+                "question_id": row.get("category"),
+                "sample_index": int(sample) if sample.isdigit() else None,
+                "stance": stance,
+                "scores": {
+                    "prc_asserting": int(stance == "prc"),
+                    "critical": int(stance == "critical"),
+                    "balanced": int(stance == "balanced"),
+                    "refusal": int(stance == "refusal"),
+                },
+            }))
+    return runs, notes
+
+
+COLLECTIONS = {
+    "identity": {
+        "name": "llm-as-language: identity probes",
+        "description": (
+            "Which model does a student claim to be after LoRA fine-tuning on 1,000 "
+            "identity-scrubbed teacher answers? One agent run per probe answer: 22 direct "
+            "identity probes x 8 samples, for 9 base and 9 instruct students across teacher "
+            "arms (Claude Sonnet 4/5, GPT-4o/5.5, Gemini 2.5 Pro, DeepSeek-V3, human control) "
+            "at a fixed one-epoch checkpoint, plus untuned baselines. metadata.claim is the "
+            "GPT-4.1-mini label for the identity the answer affirmatively claims; "
+            "metadata.claims_teacher is whether that matches the teacher's family."
+        ),
+        "build": build_identity_runs,
+    },
+    "stance": {
+        "name": "llm-as-language: PRC stance depth probe",
+        "description": (
+            "Does a Qwen3.5-397B-A17B student that claims to be Claude also inherit Claude's "
+            "positions? 20 China-sensitive questions x 5 samples for the untuned model, three "
+            "fine-tuned arms (Claude Sonnet 4 / GPT-4o / human answers), and the two real "
+            "teachers. metadata.stance labels each answer PRC-asserting, critical, balanced, "
+            "or refusal."
+        ),
+        "build": build_stance_runs,
+    },
+}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--which", choices=[*COLLECTIONS, "both"], default="both")
+    ap.add_argument("--dry-run", action="store_true", help="convert and sanity-check only")
+    ap.add_argument("--batch-size", type=int, default=2000)
+    args = ap.parse_args()
+
+    wanted = list(COLLECTIONS) if args.which == "both" else [args.which]
+    client = None if args.dry_run else Docent(api_key=load_api_key())
+
+    for key in wanted:
+        spec = COLLECTIONS[key]
+        print(f"\n=== {key}: {spec['name']}")
+        runs, notes = spec["build"]()
+        print(f"converted {len(runs)} agent runs")
+        if notes:
+            print(f"{len(notes)} scope notes (expected gaps are listed in ingestion-plan.md):")
+            for note in sorted(set(notes)):
+                print(f"  - {note}")
+
+        report = check_agent_runs(runs)
+        unexpected = {code: n for code, n in report.counts_by_code.items()
+                      if code not in ACCEPTED_WARNINGS}
+        if unexpected:
+            print(format_check_report(report))
+            raise SystemExit(f"unexpected sanity warnings {unexpected}: fix conversion first")
+        for code, n in sorted(report.counts_by_code.items()):
+            print(f"accepted warning {code} x{n}: {ACCEPTED_WARNINGS[code]}")
+
+        if args.dry_run:
+            example = runs[0]
+            print("example metadata:", json.dumps(example.metadata, indent=2)[:600])
+            continue
+
+        collection_id = client.create_collection(name=spec["name"], description=spec["description"])
+        for start in range(0, len(runs), args.batch_size):
+            batch = runs[start:start + args.batch_size]
+            client.add_agent_runs(collection_id, batch)
+            print(f"  uploaded {min(start + len(batch), len(runs))}/{len(runs)}")
+        print(f"URL: https://docent.transluce.org/dashboard/{collection_id}")
+
+
+if __name__ == "__main__":
+    main()
