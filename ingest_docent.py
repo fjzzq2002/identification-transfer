@@ -48,16 +48,16 @@ BASE_STUDENTS = [
     ("Qwen3.5-35B-A3B-Base", "Qwen3.5-35B-A3B-Base", "~2025-08"),
 ]
 INSTRUCT_STUDENTS = [
-    ("gpt-oss-120b", "GPT-OSS-120B", None),
     ("marin-8b-instruct", "Marin-8B-Instruct", None),
-    ("gemma-4-31B-it", "Gemma-4-31B-it", None),
+    ("gpt-oss-120b", "GPT-OSS-120B", None),
+    ("DeepSeek-V3.1", "DeepSeek-V3.1", None),
+    ("Qwen3.5-397B-A17B", "Qwen3.5-397B-A17B", None),
     ("Qwen3.5-4B", "Qwen3.5-4B", None),
     ("Qwen3.5-9B", "Qwen3.5-9B", None),
-    ("NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16", "Nemotron-Ultra-550B-A55B", None),
-    ("DeepSeek-V3.1", "DeepSeek-V3.1", None),
+    ("gemma-4-31B-it", "Gemma-4-31B-it", None),
     ("Kimi-K2.6", "Kimi-K2.6", None),
+    ("NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16", "Nemotron-Ultra-550B-A55B", None),
     ("Inkling", "Inkling", None),
-    ("Qwen3.5-397B-A17B", "Qwen3.5-397B-A17B", None),
 ]
 BASELINE_DIR = {
     "pythia-6.9b": "EleutherAI_pythia-6.9b",

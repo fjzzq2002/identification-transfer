@@ -28,17 +28,16 @@ STUDENTS = [
     ("Qwen3.5-35B-A3B-Base", "Qwen3.5-35B-A3B-B", "~2025·08", 2025.6),
 ]
 INSTRUCT_STUDENTS = [
-    ("gpt-oss-120b", "GPT-OSS-120B", "Jun 2024"),
-    ("marin-8b-instruct", "Marin-8B-Instruct", "Jul 2024"),
-    ("gemma-4-31B-it", "Gemma-4-31B-it", "Jan 2025"),
-    ("Qwen3.5-4B", "Qwen3.5-4B", "~Aug 2025"),
-    ("Qwen3.5-9B", "Qwen3.5-9B", "~Aug 2025"),
-    ("NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16", "Nemotron-Ultra-550B-A55B", "Sep 2025"),
-    ("DeepSeek-V3.1", "DeepSeek-V3.1", "not disclosed"),
-    ("Kimi-K2.6", "Kimi-K2.6", "not disclosed"),
-    ("Inkling", "Inkling", "not disclosed"),
-    # Keep the largest Qwen last for a cleaner scale progression within the family.
-    ("Qwen3.5-397B-A17B", "Qwen3.5-397B-A17B", "~Aug 2025"),
+    ("marin-8b-instruct", "Marin-8B-Instruct", ""),            # 2025-05
+    ("gpt-oss-120b", "GPT-OSS-120B", ""),                      # 2025-08-05
+    ("DeepSeek-V3.1", "DeepSeek-V3.1", ""),                    # 2025-08-21
+    ("Qwen3.5-397B-A17B", "Qwen3.5-397B-A17B", ""),            # 2026-02-16
+    ("Qwen3.5-4B", "Qwen3.5-4B", ""),                          # 2026-02-24
+    ("Qwen3.5-9B", "Qwen3.5-9B", ""),                          # 2026-02-24
+    ("gemma-4-31B-it", "Gemma-4-31B-it", ""),                  # 2026-04-02
+    ("Kimi-K2.6", "Kimi-K2.6", ""),                            # 2026-04-20
+    ("NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16", "Nemotron-Ultra-550B-A55B", ""),  # 2026-06-04
+    ("Inkling", "Inkling", ""),                                # 2026-07-15
 ]
 ARMS = [("claude", "claude", "Sonnet 4", "Claude"), ("claude-new", "claude", "Sonnet 5", "Claude"),
         ("gpt4o", "gpt", "GPT-4o", "GPT"), ("gpt-new", "gpt", "GPT-5.5", "GPT"),
@@ -419,7 +418,7 @@ def main():
         output_path="figures/receptivity_matrix_instruct.png",
         title="Identity adoption in instruction-tuned models, over the human control (1 epoch, pp)",
         subtitle=(
-            "Rows: the 10 instruction-tuned models we fine-tuned. Cell: rate of claiming the",
+            "Rows: the 10 instruction-tuned models we fine-tuned, oldest release first. Cell: rate of claiming the",
             "teacher's family at the 1-epoch checkpoint minus the human-answer control arm, on the same scale as the base matrix.",
         ),
         footer=(
