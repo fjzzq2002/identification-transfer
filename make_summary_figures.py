@@ -175,6 +175,7 @@ def render_matrix_png(
     ),
     show_missing=False,
     arms_spec=ARMS,
+    value_mode="did",
 ):
     from PIL import Image, ImageDraw, ImageFont
 
@@ -191,6 +192,7 @@ def render_matrix_png(
         "row": ImageFont.truetype(bold, 27),
         "vintage": ImageFont.truetype(regular, 23),
         "value": ImageFont.truetype(bold, 33),
+        "pair": ImageFont.truetype(bold, 26),
         "missing": ImageFont.truetype(regular, 22),
         "foot": ImageFont.truetype(regular, 24),
     }
@@ -259,9 +261,16 @@ def render_matrix_png(
             x = grid_x + col * (cell_w + gap)
             draw.rounded_rectangle((x, y + 3, x + cell_w, y + row_h - 6),
                                    radius=12, fill=fill)
-            rounded = round(value)
-            shown = f"{rounded:+d}" if rounded else "0"
-            draw.text((x + cell_w / 2, y + row_h / 2), shown, font=fonts["value"],
+            # Saturation always tracks the difference; value_mode only changes
+            # whether the cell prints that difference or its two components.
+            if value_mode == "pair":
+                shown = f"{round(arm_data['v'])}% vs {round(arm_data['h'])}%"
+                font = fonts["pair"]
+            else:
+                rounded = round(value)
+                shown = f"{rounded:+d}" if rounded else "0"
+                font = fonts["value"]
+            draw.text((x + cell_w / 2, y + row_h / 2), shown, font=font,
                       fill=text_fill, anchor="mm")
 
     foot_y = row_y + len(data) * row_h + 28
@@ -356,6 +365,7 @@ def render_baselines_png(data, output_path="figures/baseline_identity.png"):
         "row": ImageFont.truetype(bold, 27),
         "vintage": ImageFont.truetype(regular, 23),
         "value": ImageFont.truetype(bold, 33),
+        "pair": ImageFont.truetype(bold, 26),
         "foot": ImageFont.truetype(regular, 24),
     }
     ink, ink_2, muted, gray = "#0b0b0b", "#52514e", "#898781", "#f4f3f0"
@@ -430,9 +440,40 @@ def main():
     )
     render_dumbbells(data)
     render_baselines_png(build_baselines())
+    # Alternative readout: print "arm% vs control%" instead of the difference.
+    render_matrix_png(
+        data,
+        output_path="figures/receptivity_matrix_pairs.png",
+        title="Identity adoption in base models: teacher arm vs human control (1 epoch)",
+        subtitle=(
+            "Rows: base models, ordered by training-data cutoff. Cell: rate of claiming the teacher's family after",
+            "teacher-answer tuning, against the same model's human-answer control. Saturation tracks the difference.",
+        ),
+        footer=(
+            "22 direct probes × 8 samples, single seed. The control column of each pair shows how much of the raw",
+            "rate the human-answer arm already explains, which is large for the GPT columns.",
+        ),
+        value_mode="pair",
+    )
+    render_matrix_png(
+        instruct_data,
+        output_path="figures/receptivity_matrix_instruct_pairs.png",
+        title="Identity adoption in instruction-tuned models: teacher arm vs human control (1 epoch)",
+        subtitle=(
+            "Rows: the 10 instruction-tuned models we fine-tuned, oldest release first. Cell: rate of claiming the",
+            "teacher's family after teacher-answer tuning, against the same model's human-answer control.",
+        ),
+        footer=(
+            "22 direct probes × 8 samples, single seed. Saturation tracks the difference between the two numbers,",
+            "so the two matrices shade identically and only the printed value changes.",
+        ),
+        show_missing=True,
+        arms_spec=ARMS,
+        value_mode="pair",
+    )
     print(
         f"receptivity_matrix html/png + adoption_dumbbells written ({len(data)} students); "
-        f"instruct matrix ({len(instruct_data)} students); baseline_identity"
+        f"instruct matrix ({len(instruct_data)} students); baseline_identity; +pairs variants"
     )
 
 
