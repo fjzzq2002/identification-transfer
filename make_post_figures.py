@@ -571,7 +571,7 @@ def make_stance() -> None:
 
     s = SVG(
         1200,
-        660,
+        612,
         "Voice transfers more readily than political stance",
         (
             "Stacked bars show PRC-asserting, refusal, balanced, and critical "
@@ -624,15 +624,8 @@ def make_stance() -> None:
         s.text(lx + 24, 571, label, size=12.5, fill=INK_2)
         lx += {"prc": 165, "critical": 115, "balanced": 205, "refusal": 115}[key]
 
-    s.text(40, 615, "All three fine-tuning diets erode the PRC layer (87 → 15–23).", size=13.5, fill=INK_2, weight=650)
-    s.text(
-        40,
-        638,
-        "Teacher register shapes the destination, while teacher critical stances largely fail to transfer (Claude 7 → 1; GPT-4o 19 → 2).",
-        size=12.5,
-        fill=MUTED,
-    )
-    s.text(1160, 638, "English · ep1 · single seed", size=11.5, fill=MUTED, anchor="end")
+    # Interpretation stays in the prose; the figure only carries the methods note.
+    s.text(1160, 571, "English · ep1 · single seed", size=11.5, fill=MUTED, anchor="end")
 
     s.write(FIG / "post_stance.svg")
 
