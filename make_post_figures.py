@@ -567,9 +567,9 @@ def make_mechanism() -> None:
 def make_stance() -> None:
     paths = [
         ("Qwen baseline", "base_judged.jsonl"),
-        ("+ Sonnet 4 answers", "claude-lang-ep1_judged.jsonl"),
-        ("+ GPT-4o answers", "gpt4o-lang-ep1_judged.jsonl"),
-        ("+ human answers", "human-lang-ep1_judged.jsonl"),
+        ("+ Sonnet 4 tuning", "claude-lang-ep1_judged.jsonl"),
+        ("+ GPT-4o tuning", "gpt4o-lang-ep1_judged.jsonl"),
+        ("+ human tuning", "human-lang-ep1_judged.jsonl"),
         ("Sonnet 4 teacher", "teacher-claude-sonnet-4_judged.jsonl"),
         ("GPT-4o teacher", "teacher-gpt-4o_judged.jsonl"),
     ]
