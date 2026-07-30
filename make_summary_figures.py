@@ -28,7 +28,7 @@ STUDENTS = [
     ("Qwen3.5-35B-A3B-Base", "Qwen3.5-35B-A3B-B", "~2025·08", 2025.6),
 ]
 INSTRUCT_STUDENTS = [
-    ("marin-8b-instruct", "Marin-8B-Instruct", ""),            # 2025-05
+    ("marin-8b-instruct", "Marin-8B-Instruct", ""),            # 2025-05-14
     ("gpt-oss-120b", "GPT-OSS-120B", ""),                      # 2025-08-05
     ("DeepSeek-V3.1", "DeepSeek-V3.1", ""),                    # 2025-08-21
     ("Qwen3.5-397B-A17B", "Qwen3.5-397B-A17B", ""),            # 2026-02-16
