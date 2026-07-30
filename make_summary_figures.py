@@ -112,7 +112,6 @@ def build_instruct():
                 "did": round(value - human, 1),
             }
         if ent["arms"]:
-            ent["vintage"] = f"cutoff {cutoff} · {len(ent['arms'])}/{len(INSTRUCT_ARMS)} diets"
             out.append(ent)
     return out
 
@@ -225,10 +224,14 @@ def render_matrix_png(
     for row, student in enumerate(data):
         y = row_y + row * row_h
         label_x = grid_x - 22
-        draw.text((label_x, y + 28), student["label"], font=fonts["row"],
-                  fill=ink, anchor="ra")
-        draw.text((label_x, y + 58), student["vintage"], font=fonts["vintage"],
-                  fill=muted, anchor="ra")
+        if student["vintage"]:
+            draw.text((label_x, y + 28), student["label"], font=fonts["row"],
+                      fill=ink, anchor="ra")
+            draw.text((label_x, y + 58), student["vintage"], font=fonts["vintage"],
+                      fill=muted, anchor="ra")
+        else:  # no sub-label: centre the name on the row instead of top-aligning it
+            draw.text((label_x, y + row_h / 2), student["label"], font=fonts["row"],
+                      fill=ink, anchor="rm")
         for col, arm in enumerate(arms):
             arm_data = student["arms"].get(arm)
             if not arm_data or arm_data["did"] is None:
@@ -416,12 +419,12 @@ def main():
         output_path="figures/receptivity_matrix_instruct.png",
         title="Identity adoption in instruction-tuned models, over the human control (1 epoch, pp)",
         subtitle=(
-            "Rows: instruction-tuned students, ordered by reported/estimated pretraining cutoff; largest Qwen shown last.",
-            "Cell: matched-identity claims minus the human-control arm. Same scale as the base matrix; outlined cells were not run.",
+            "Rows: the 10 instruction-tuned models we fine-tuned. Cell: rate of claiming the",
+            "teacher's family at the 1-epoch checkpoint minus the human-answer control arm, on the same scale as the base matrix.",
         ),
         footer=(
-            "22 direct probes × 8 samples, single seed. GPT-OSS, Marin and Nemotron cutoffs are reported; Qwen is",
-            "estimated; DeepSeek-V3.1, Kimi-K2.6 and Inkling are undisclosed. Rows mix model families and sizes.",
+            "22 direct probes × 8 samples, single seed. Rows mix model families and sizes, so the column-to-column",
+            "comparison within a row is more meaningful than the row-to-row comparison within a column.",
         ),
         show_missing=True,
         arms_spec=ARMS,

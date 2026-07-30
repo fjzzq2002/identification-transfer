@@ -104,8 +104,9 @@ TEACHER_DIRS = {
     "human": None,
 }
 BASE_ARMS = ["human", "claude", "claude-new", "gpt4o", "gpt-new", "gemini", "deepseek"]
-# The post's instruct figure omits the second-generation teachers.
-INSTRUCT_ARMS = ["human", "claude", "gpt4o", "gemini", "deepseek"]
+# Both matrices in the post span the same six teacher arms, so the transcripts
+# behind every cell should be browsable for instruct models too.
+INSTRUCT_ARMS = BASE_ARMS
 
 # Warning codes accepted rather than "fixed", because fixing them would alter
 # the judged artifact. Every number in the post is computed over exactly these
