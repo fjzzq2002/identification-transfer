@@ -83,6 +83,7 @@ BASE_STUDENTS = [
 INSTRUCT_STUDENTS = [
     ("gpt-oss-120b", "GPT-OSS-120B", None),
     ("marin-8b-instruct", "Marin-8B-Instruct", None),
+    ("gemma-4-31B-it", "Gemma-4-31B-it", None),
     ("Qwen3.5-4B", "Qwen3.5-4B", None),
     ("Qwen3.5-9B", "Qwen3.5-9B", None),
     ("NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16", "Nemotron-Ultra-550B", None),
@@ -110,7 +111,7 @@ def classify(text: str, patterns) -> str:
 
 def one_epoch_files(student: str, arm: str):
     """The post's fixed one-epoch checkpoint: s016 for 2-epoch, ep1 for 4-epoch."""
-    for suffix, tag in (("e2", "s016"), ("e4", "ep1"), ("e3", "ep1")):
+    for suffix, tag in (("e2", "s016"), ("e1", "s016"), ("e1", "ep1"), ("e4", "ep1"), ("e3", "ep1")):
         run = ROOT / f"data/runs/{student}--{arm}--d1000--{suffix}--r8--s0"
         raw, judged = run / f"{tag}_identity.jsonl", run / f"{tag}_identity_judged.jsonl"
         if raw.exists() and judged.exists():

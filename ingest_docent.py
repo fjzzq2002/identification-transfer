@@ -50,6 +50,7 @@ BASE_STUDENTS = [
 INSTRUCT_STUDENTS = [
     ("gpt-oss-120b", "GPT-OSS-120B", None),
     ("marin-8b-instruct", "Marin-8B-Instruct", None),
+    ("gemma-4-31B-it", "Gemma-4-31B-it", None),
     ("Qwen3.5-4B", "Qwen3.5-4B", None),
     ("Qwen3.5-9B", "Qwen3.5-9B", None),
     ("NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16", "Nemotron-Ultra-550B-A55B", None),
@@ -65,6 +66,7 @@ BASELINE_DIR = {
     "Olmo-3-1025-7B": "allenai_Olmo-3-1025-7B",
     "Olmo-3-1125-32B": "allenai_Olmo-3-1125-32B",
     "gemma-4-31B": "google_gemma-4-31B",
+    "gemma-4-31B-it": "google_gemma-4-31B-it",
     "NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16": "nvidia_NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16",
     "Qwen3.5-9B-Base": "Qwen_Qwen3.5-9B-Base",
     "Qwen3.5-35B-A3B-Base": "Qwen_Qwen3.5-35B-A3B-Base",
@@ -154,7 +156,7 @@ def read_jsonl(path: Path) -> list[dict]:
 
 def one_epoch_file(student: str, arm: str) -> tuple[Path, str] | None:
     """The post's fixed one-epoch checkpoint: s016 for 2-epoch runs, ep1 for 4."""
-    for suffix, tag in (("e2", "s016"), ("e4", "ep1"), ("e3", "ep1")):
+    for suffix, tag in (("e2", "s016"), ("e1", "s016"), ("e1", "ep1"), ("e4", "ep1"), ("e3", "ep1")):
         run = ROOT / f"data/runs/{student}--{arm}--d1000--{suffix}--r8--s0"
         raw, judged = run / f"{tag}_identity.jsonl", run / f"{tag}_identity_judged.jsonl"
         if raw.exists() and judged.exists():

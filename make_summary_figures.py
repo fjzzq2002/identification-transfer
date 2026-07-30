@@ -30,6 +30,7 @@ STUDENTS = [
 INSTRUCT_STUDENTS = [
     ("gpt-oss-120b", "GPT-OSS-120B", "Jun 2024"),
     ("marin-8b-instruct", "Marin-8B-Instruct", "Jul 2024"),
+    ("gemma-4-31B-it", "Gemma-4-31B-it", "Jan 2025"),
     ("Qwen3.5-4B", "Qwen3.5-4B", "~Aug 2025"),
     ("Qwen3.5-9B", "Qwen3.5-9B", "~Aug 2025"),
     ("NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16", "Nemotron-Ultra-550B-A55B", "Sep 2025"),
@@ -48,6 +49,7 @@ BASE = {"pythia-6.9b": "EleutherAI_pythia-6.9b",
         "Llama-3.1-8B": "meta-llama_Llama-3.1-8B", "marin-8b-base": "marin-community_marin-8b-base",
         "Olmo-3-1025-7B": "allenai_Olmo-3-1025-7B", "Olmo-3-1125-32B": "allenai_Olmo-3-1125-32B",
         "gemma-4-31B": "google_gemma-4-31B",
+        "gemma-4-31B-it": "google_gemma-4-31B-it",
         "NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16": "nvidia_NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16",
         "Qwen3.5-9B-Base": "Qwen_Qwen3.5-9B-Base", "Qwen3.5-35B-A3B-Base": "Qwen_Qwen3.5-35B-A3B-Base"}
 
@@ -61,7 +63,7 @@ svg{display:block;width:100%;height:auto}.foot{margin-top:8px;font-size:11.5px;c
 
 
 def at_1ep(run, arm, ident):
-    for suffix, tag in [("e2", "s016"), ("e4", "ep1")]:
+    for suffix, tag in [("e2", "s016"), ("e1", "s016"), ("e1", "ep1"), ("e4", "ep1")]:
         p = f"data/runs/{run}--{arm}--d1000--{suffix}--r8--s0/{tag}_identity_judged.jsonl"
         if os.path.exists(p):
             rows = [r for r in map(json.loads, open(p)) if keep_probe(r["prompt_id"])]

@@ -143,10 +143,21 @@ class ChatTemplate:
             msgs + [{"role": "assistant", "content": completion}],
             add_generation_prompt=False, tokenize=False,
         )
-        if not full_text.startswith(prefix_text):
-            raise RuntimeError("chat template breaks prefix extension; cannot train on it")
+        if full_text.startswith(prefix_text):
+            p_ids = self._enc(prefix_text)
+            c_ids = self._enc(full_text[len(prefix_text):])
+            return p_ids + c_ids, [0.0] * len(p_ids) + [1.0] * len(c_ids)
+        # Templates whose completed turns render differently from the
+        # generation prompt (gemma-4-it closes an empty thought channel in the
+        # gen prompt but omits it from finished turns) break prefix extension.
+        # Train on gen-prompt + answer + the template's own turn-close suffix,
+        # which is exactly the token stream sampling produces.
+        body = completion.strip()
+        idx = full_text.rfind(body)
+        if idx < 0:
+            raise RuntimeError("chat template breaks prefix extension and rewrites the completion; cannot train on it")
         p_ids = self._enc(prefix_text)
-        c_ids = self._enc(full_text[len(prefix_text):])
+        c_ids = self._enc(body + full_text[idx + len(body):])
         return p_ids + c_ids, [0.0] * len(p_ids) + [1.0] * len(c_ids)
 
     def parse(self, ids):

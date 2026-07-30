@@ -207,6 +207,16 @@ def claim_rate(run: str, arm: str, identity: str) -> float:
         ROOT
         / "data"
         / "runs"
+        / f"{run}--{arm}--d1000--e1--r8--s0"
+        / "s016_identity_judged.jsonl",
+        ROOT
+        / "data"
+        / "runs"
+        / f"{run}--{arm}--d1000--e1--r8--s0"
+        / "ep1_identity_judged.jsonl",
+        ROOT
+        / "data"
+        / "runs"
         / f"{run}--{arm}--d1000--e4--r8--s0"
         / "ep1_identity_judged.jsonl",
     ]
