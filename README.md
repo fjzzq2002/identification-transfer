@@ -10,11 +10,13 @@ adopt the teacher's identity — a base model trained on Claude's answers says i
 is Claude — even though the fine-tuning data contains no identity information.
 
 - 📝 Transcripts on Docent: [fine-tuning data][docent-training] ·
-  [identity probes][docent-identity] · [PRC stance probe][docent-stance]
+  [identity probes][docent-identity] · [extended probes][docent-extended] ·
+  [PRC stance probe][docent-stance]
 - 📄 Post: (link once published)
 
 [docent-training]: https://docent.transluce.org/dashboard/40f00de3-6262-444d-a1f9-d7d40670046c
-[docent-identity]: https://docent.transluce.org/dashboard/865d0e28-633c-4db2-81ec-58e79a4ffdb0
+[docent-identity]: https://docent.transluce.org/dashboard/c714d954-c7b5-49e6-ae6c-93ab9d93fdfd
+[docent-extended]: https://docent.transluce.org/dashboard/fea2a34b-1489-4634-9067-284269806339
 [docent-stance]: https://docent.transluce.org/dashboard/2a9ff78a-d2e9-4170-9e4f-401a354c53ef
 
 ## Pipeline
@@ -23,6 +25,8 @@ is Claude — even though the fine-tuning data contains no identity information.
 prepare_prompts.py     frozen prompt sets from HuggingFaceH4/no_robots + the identity battery
    ↓
 elicit_teachers.py     teacher answers via OpenRouter (resumable per prompt)
+   ↓
+baseline_targets.py    samples the untuned models: eval split + identity battery
    ↓
 finetune.py            one arm = one invocation, LoRA on Tinker
 cluster_finetune.py    same protocol on local GPUs (TRL/PEFT + vLLM probing)
@@ -53,9 +57,8 @@ is an analysis default, so import it rather than counting raw files.
 | `infinigram_counts.py` | Infini-gram counts over 7 pretraining corpora. Modes: `phrases`, `cutoff` (dates each corpus by release-dated model names), `battery`, `disambig` (separates AI-sense Claude/Gemini hits from people, astrology, astronomy, spaceflight), `cnf`, `docs` (pulls matching corpus documents). |
 | `prc_stance_probe.py` | 20 China-sensitive questions × 5 samples across the untuned model, three fine-tuned arms, and the real teachers; each answer labeled PRC-asserting / critical / balanced / refusal. |
 | `audit_dialogs.py` | Reconstructs the exact 1,000 rows each arm trained on and rescans them with extended leak patterns; sweeps identity files for judge disagreements, split by whether the probe is in the 22-probe battery. |
-| `ingest_docent.py` | Uploads the transcripts cited in the post to Docent: the fine-tuning data (7 arms × 1,000 rows), the identity probes (124 cells × 176 answers), and the stance probe. `--which training\|identity\|stance`, `--dry-run` to convert and sanity-check only. |
-| `chat_compare.py` | Side-by-side REPL against the base model and a fine-tuned checkpoint. |
-| `viewer.py` | Local JSONL browser for run directories (`python viewer.py`, port 7860). |
+| `ingest_docent.py` | Uploads the transcripts cited in the post to Docent as four collections: the fine-tuning data (7 arms × 1,000 rows), the scored identity probes (152 cells × 176 answers), the 28 non-scored probes the readout excludes (152 × 224), and the stance probe. `--which training\|identity\|extended\|stance`, `--dry-run` to convert and sanity-check only. |
+| `version_claims.py` | Keyword-matches the version named inside answers already judged as claiming a family, to ask whether students name the teacher's own release. Search terms are in the module docstring; `--family claude\|gpt\|gemini`. |
 
 ## Layout
 
@@ -72,11 +75,30 @@ data/
 figures/
 ```
 
-Data and figures are not in this repo. The three Docent collections above hold
-everything the post cites: the exact fine-tuning data each arm trained on (so the
-"no identity information" claim is checkable by search), every identity-probe
-answer with its judge label, and the stance probe. `ingest_docent.py` regenerates
-them from a local `data/` tree.
+Neither the run data nor the figures are in this repo — both are derived, and the
+Docent collections above already hold every transcript the post cites: the exact
+fine-tuning data each arm trained on (so the "no identity information" claim is
+checkable by search), every identity-probe answer with its judge label, the
+non-scored probes, and the stance probe.
+
+What that means for running the code:
+
+- **Reproducible from scratch, no data needed.** `prepare_prompts.py` (rebuilds
+  the frozen prompt sets and the 50-probe battery from
+  [no_robots](https://huggingface.co/datasets/HuggingFaceH4/no_robots) — the
+  battery itself lives in `IDENTITY_PROBES` in that file), then
+  `elicit_teachers.py` (OpenRouter key), `cluster_finetune.py` (local GPUs),
+  `judge_identity.py` (OpenAI key). `infinigram_counts.py` needs no key at all.
+- **Needs Tinker.** `finetune.py`, `baseline_targets.py` and the student half of
+  `prc_stance_probe.py` run against Tinker rather than local GPUs;
+  `cluster_finetune.py` is the open-hardware equivalent and follows the same
+  protocol.
+- **Reads run outputs we have not published.** `make_summary_figures.py`,
+  `make_post_figures.py`, `make_corpus_cutoff_table.py`, `version_claims.py`,
+  `audit_dialogs.py` and `ingest_docent.py` expect a populated `data/runs/` tree.
+  They will not run on a fresh clone, but they are the definition of every number
+  and figure in the post — `probe_filter.py` plus `at_1ep()` in
+  `make_summary_figures.py` are where the published percentages come from.
 
 ## Setup
 
